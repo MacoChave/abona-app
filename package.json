@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "check": "npm run lint && npm run typecheck && npm test",
-    "admin:create": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/create-admin.ts"
+    "admin:create": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/create-admin.ts",
+    "charges:generate": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/generate-charges.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.1",

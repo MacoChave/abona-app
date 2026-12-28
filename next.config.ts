@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
+/**
+ * Orígenes extra para las Server Actions, separados por coma. Un túnel cambia el host pero no el
+ * origen, y Next.js lo rechaza. Solo lo define compose.yaml; en producción queda vacío.
+ */
+const allowedOrigins: string[] = (process.env.SERVER_ACTIONS_ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .filter(Boolean);
+
 const nextConfig: NextConfig = {
+  experimental: { serverActions: { allowedOrigins } },
   output: "standalone",
   poweredByHeader: false,
   turbopack: {

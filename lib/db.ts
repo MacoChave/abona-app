@@ -3,6 +3,9 @@ import mongoose, { type ClientSession, type Mongoose } from "mongoose";
 import { AUTH_COLLECTIONS } from "@/lib/collections";
 import { getEnv } from "@/lib/env";
 import { AuditLogModel } from "@/models/audit-log";
+import { ChargeModel } from "@/models/charge";
+import { ParticipantModel } from "@/models/participant";
+import { SharedAccountModel } from "@/models/shared-account";
 import { UserModel } from "@/models/user";
 
 type GlobalWithDb = typeof globalThis & { __abonaDb?: Promise<Mongoose> };
@@ -15,6 +18,9 @@ async function ensureIndexes(): Promise<void> {
   await Promise.all([
     UserModel.init(),
     AuditLogModel.init(),
+    SharedAccountModel.init(),
+    ParticipantModel.init(),
+    ChargeModel.init(),
     connection
       .collection(AUTH_COLLECTIONS.sessions)
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

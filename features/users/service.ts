@@ -13,6 +13,7 @@ import type {
 import { contactEmail, isPlaceholderEmail, placeholderEmail } from "@/features/users/contact-email";
 import { AUTH_COLLECTIONS } from "@/lib/collections";
 import { connectDb, withTransaction } from "@/lib/db";
+import { DomainError } from "@/lib/domain-error";
 import { toSearchRegex } from "@/lib/search";
 import { UserModel, type UserDocument, type UserRecord } from "@/models/user";
 
@@ -45,13 +46,20 @@ const ERROR_MESSAGES: Record<UserErrorCode, string> = {
   USER_DISABLED: "Activa el usuario antes de generar un enlace.",
 };
 
-export class UserError extends Error {
+const ERROR_FIELDS: Partial<Record<UserErrorCode, string>> = {
+  EMAIL_TAKEN: "email",
+  USERNAME_TAKEN: "username",
+};
+
+export class UserError extends DomainError {
   readonly code: UserErrorCode;
+  override readonly field?: string;
 
   constructor(code: UserErrorCode) {
     super(ERROR_MESSAGES[code]);
     this.name = "UserError";
     this.code = code;
+    this.field = ERROR_FIELDS[code];
   }
 }
 
@@ -425,4 +433,31 @@ export async function prepareDebtorInvitation(
     );
     return toListItem(user);
   });
+}
+
+/** Deudor que se puede agregar a una cuenta en común. */
+export interface DebtorOption {
+  id: string;
+  name: string;
+  username: string;
+}
+
+/** Toda la lista del acreedor, sin paginar, para los formularios de cuentas. */
+export async function listDebtorOptions(creditorId: string): Promise<DebtorOption[]> {
+  await connectDb();
+  const users: UserRecord[] = await UserModel.find({
+    creditorIds: new Types.ObjectId(creditorId),
+    status: { $ne: "disabled" },
+  })
+    .collation({ locale: "es", strength: 1 })
+    .sort({ name: 1, _id: 1 })
+    .select("name username")
+    .lean<UserRecord[]>();
+  return users.map(
+    (user: UserRecord): DebtorOption => ({
+      id: user._id.toString(),
+      name: user.name,
+      username: user.username,
+    }),
+  );
 }

@@ -12,7 +12,7 @@ export interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/usuarios", label: "Usuarios", icon: "users", role: "admin" },
   { href: "/admin/bitacora", label: "Bitácora", icon: "history", role: "admin" },
-  { href: "/acreedor", label: "Por cobrar", icon: "wallet", role: "acreedor" },
+  { href: "/acreedor/cuentas", label: "Cuentas", icon: "wallet", role: "acreedor" },
   { href: "/acreedor/deudores", label: "Deudores", icon: "users", role: "acreedor" },
   { href: "/deudor", label: "Mis saldos", icon: "receipt", role: "deudor" },
 ];
@@ -25,7 +25,7 @@ export function homePathFor(roles: readonly Role[]): string {
   return navItemsFor(roles)[0]?.href ?? "/login";
 }
 
-/** La ruta más específica gana: en /acreedor/deudores no se marca también /acreedor. */
+/** La ruta más específica gana: una subruta no marca también a su sección superior. */
 export function currentNavHref(items: readonly NavItem[], pathname: string): string | undefined {
   return items
     .map((item: NavItem): string => item.href)

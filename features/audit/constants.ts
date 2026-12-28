@@ -20,3 +20,18 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.disabled": "Desactivó a",
   "user.access_link_created": "Generó un enlace de acceso para",
 };
+
+/** Cambios en cuentas en común. No se muestran al admin, que no ve montos ni cuentas. */
+export const ACCOUNT_AUDIT_ACTIONS = [
+  "account.created",
+  "account.updated",
+  "account.archived",
+  "account.restored",
+  "account.deleted",
+  "account.debtors_updated",
+  "account.debtor_removed",
+  "account.plan_changed",
+  "account.charge_created",
+  "account.charge_voided",
+] as const;
+export type AccountAuditAction = (typeof ACCOUNT_AUDIT_ACTIONS)[number];
