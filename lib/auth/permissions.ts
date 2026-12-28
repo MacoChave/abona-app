@@ -1,0 +1,25 @@
+import type { Role } from "@/features/users/constants";
+
+export type NavIcon = "users" | "history" | "wallet" | "receipt";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: NavIcon;
+  role: Role;
+}
+
+const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/admin/usuarios", label: "Usuarios", icon: "users", role: "admin" },
+  { href: "/admin/bitacora", label: "Bitácora", icon: "history", role: "admin" },
+  { href: "/acreedor", label: "Por cobrar", icon: "wallet", role: "acreedor" },
+  { href: "/deudor", label: "Mis saldos", icon: "receipt", role: "deudor" },
+];
+
+export function navItemsFor(roles: readonly Role[]): NavItem[] {
+  return NAV_ITEMS.filter((item: NavItem): boolean => roles.includes(item.role));
+}
+
+export function homePathFor(roles: readonly Role[]): string {
+  return navItemsFor(roles)[0]?.href ?? "/login";
+}
