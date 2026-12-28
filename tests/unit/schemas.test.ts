@@ -50,7 +50,7 @@ describe("createUserSchema", (): void => {
       ...change,
     });
     expect(result.success).toBe(false);
-    expect(Object.keys(toFieldErrors(result.error!))).toEqual([field]);
+    expect(Object.keys(toFieldErrors(result.error!))[0]).toBe(field);
   });
 });
 

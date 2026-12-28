@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
-import { PageHeader } from "@/components/layout/page-header";
-import { requireRole } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Por cobrar" };
-
-export default async function AcreedorPage(): Promise<React.ReactElement> {
-  await requireRole("acreedor");
-  return <PageHeader title="Por cobrar" description="Aquí verás tus cuentas en común y lo que te deben. Se habilita en la siguiente fase." />;
+/** El resumen general llega en la fase 4; mientras tanto el inicio son las cuentas. */
+export default function AcreedorPage(): never {
+  redirect("/acreedor/cuentas");
 }

@@ -2,7 +2,7 @@
 
 PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 16, TypeScript, MongoDB, Better Auth y shadcn/ui.
 
-**Estado:** fase 1 de 5. Incluye registro, acceso con usuario y contraseña, roles, gestión de usuarios y bitácora.
+**Estado:** fase 2 de 5. Incluye registro, acceso con usuario y contraseña, roles, gestión de usuarios, bitácora y cuentas en común con sus cargos y cuotas.
 
 | Quién | Puede crear |
 | --- | --- |
@@ -32,6 +32,16 @@ Si los puertos están ocupados, define `APP_PORT` o `MONGO_PORT` en `.env`. Si c
 
 Si un admin pierde su acceso, repite el paso 3 con el mismo usuario: genera otro enlace.
 
+## Cargos mensuales
+
+En Vercel, `vercel.json` llama a `GET /api/cron/charges` cada día a la 1:00 de Guatemala. Define `CRON_SECRET` en el proyecto de Vercel; sin él la ruta responde 401. En local no hay cron, así que la tarea se corre a mano:
+
+```bash
+docker compose run --rm --build cli npm run charges:generate
+```
+
+Se puede repetir sin duplicar cargos, y recupera los meses que se hayan saltado.
+
 ## Pruebas
 
 ```bash
@@ -48,7 +58,7 @@ npm install
 npm run dev
 ```
 
-## Cuentas
+## Usuarios
 
 Cada persona entra con **usuario y contraseña**. El correo y el teléfono son opcionales, y el usuario no se cambia. Si un admin se creó antes de que existieran los usuarios, repite el paso 3 con `--username`, `--name` y su `--email` para asignarle uno.
 

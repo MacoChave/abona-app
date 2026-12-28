@@ -21,12 +21,12 @@ describe("permisos de navegación", (): void => {
     const hrefs: string[] = navItemsFor(["deudor", "acreedor"]).map(
       (item: NavItem): string => item.href,
     );
-    expect(hrefs).toEqual(["/acreedor", "/acreedor/deudores", "/deudor"]);
+    expect(hrefs).toEqual(["/acreedor/cuentas", "/acreedor/deudores", "/deudor"]);
   });
 
   it("marca solo la sección más específica", (): void => {
     const items: NavItem[] = navItemsFor(["acreedor"]);
-    expect(currentNavHref(items, "/acreedor")).toBe("/acreedor");
+    expect(currentNavHref(items, "/acreedor/cuentas/nueva")).toBe("/acreedor/cuentas");
     expect(currentNavHref(items, "/acreedor/deudores/nuevo")).toBe("/acreedor/deudores");
     expect(currentNavHref(items, "/acreedores")).toBeUndefined();
   });

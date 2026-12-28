@@ -5,6 +5,8 @@ const envSchema = z.object({
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, "Debe ser una URI de MongoDB"),
   BETTER_AUTH_SECRET: z.string().min(32, "Debe tener al menos 32 caracteres"),
   BETTER_AUTH_URL: z.url(),
+  // Sin él, /api/cron/charges queda cerrado. Vacío en .env equivale a no definirlo.
+  CRON_SECRET: z.union([z.literal("").transform(() => undefined), z.string().min(16, "Debe tener al menos 16 caracteres")]).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,6 +1,6 @@
 import "server-only";
 import { Types, type ClientSession } from "mongoose";
-import type { AuditAction } from "@/features/audit/constants";
+import type { AccountAuditAction, AuditAction } from "@/features/audit/constants";
 import { connectDb } from "@/lib/db";
 import { AuditLogModel, type AuditLogRecord } from "@/models/audit-log";
 import { UserModel, type UserRecord } from "@/models/user";
@@ -49,9 +49,27 @@ export async function recordUserEvent(
   );
 }
 
+interface RecordAccountEventInput {
+  actorId: string;
+  action: AccountAuditAction;
+  accountId: Types.ObjectId;
+  meta?: Record<string, unknown>;
+}
+
+export async function recordAccountEvent(
+  { actorId, action, accountId, meta }: RecordAccountEventInput,
+  session: ClientSession,
+): Promise<void> {
+  await AuditLogModel.create(
+    [{ actorId: new Types.ObjectId(actorId), action, entity: "account", entityId: accountId, meta }],
+    { session },
+  );
+}
+
+/** Bitácora del admin: solo gestión de usuarios. */
 export async function listAuditEntries(page: number): Promise<AuditPage> {
   await connectDb();
-  const logs: AuditLogRecord[] = await AuditLogModel.find()
+  const logs: AuditLogRecord[] = await AuditLogModel.find({ entity: "user" })
     .sort({ createdAt: -1, _id: -1 })
     .skip((page - 1) * AUDIT_PAGE_SIZE)
     .limit(AUDIT_PAGE_SIZE + 1)
@@ -77,7 +95,7 @@ export async function listAuditEntries(page: number): Promise<AuditPage> {
       const targetId: string = log.entityId.toString();
       return {
         id: log._id.toString(),
-        action: log.action,
+        action: log.action as AuditAction,
         actorName: actorId ? (names.get(actorId) ?? "Usuario desconocido") : "Sistema",
         targetName: names.get(targetId) ?? "Usuario desconocido",
         isSelf: actorId === targetId,
