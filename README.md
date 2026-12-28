@@ -38,7 +38,7 @@ Si un admin pierde su acceso, repite el paso 3 con el mismo correo: genera otro 
 docker compose run --rm --build test
 ```
 
-Corre lint, tipos y Vitest contra el MongoDB del compose. Las pruebas usan bases temporales `abona_test_*` y no tocan la base `abona`.
+Corre lint, tipos y Vitest contra `mongo-test`, un MongoDB aparte con los datos en memoria. No usa la base de la aplicación. Al terminar, `docker compose stop mongo-test` lo detiene.
 
 ## Desarrollo sin contenedor para la aplicación
 
