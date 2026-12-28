@@ -4,7 +4,7 @@ export type FieldErrors = Partial<Record<string, string[]>>;
 
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
-  | { ok: false; message: string; fieldErrors?: FieldErrors };
+  | { ok: false; message: string; code?: string; fieldErrors?: FieldErrors };
 
 export function toFieldErrors(error: z.ZodError): FieldErrors {
   const errors: FieldErrors = {};

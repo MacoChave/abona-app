@@ -3,39 +3,34 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { z } from "zod";
-import { GoogleButton } from "@/components/auth/google-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { PASSWORD_MIN_LENGTH, registerSchema, type RegisterInput } from "@/features/users/schemas";
+import { PASSWORD_MIN_LENGTH, registerSchema, type RegisterData, type RegisterInput } from "@/features/users/schemas";
 import { toFieldErrors, type FieldErrors } from "@/lib/action-result";
 import { authClient } from "@/lib/auth/client";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 
-interface RegisterFormProps {
-  isGoogleEnabled: boolean;
-  initialError: string | null;
-}
-
 interface FieldConfig {
   name: keyof RegisterInput;
   label: string;
-  type: "text" | "email" | "password";
+  type: "text" | "email" | "tel" | "password";
   autoComplete: string;
   hint?: string;
 }
 
 const FIELDS: readonly FieldConfig[] = [
   { name: "name", label: "Nombre", type: "text", autoComplete: "name" },
-  { name: "email", label: "Correo", type: "email", autoComplete: "username" },
+  {
+    name: "username",
+    label: "Usuario",
+    type: "text",
+    autoComplete: "username",
+    hint: "Con él vas a entrar. Letras sin tilde, números, punto o guion bajo.",
+  },
+  { name: "email", label: "Correo (opcional)", type: "email", autoComplete: "email" },
+  { name: "phone", label: "Teléfono (opcional)", type: "tel", autoComplete: "tel" },
   {
     name: "password",
     label: "Contraseña",
@@ -51,21 +46,18 @@ const FIELDS: readonly FieldConfig[] = [
   },
 ];
 
-export function RegisterForm({
-  isGoogleEnabled,
-  initialError,
-}: RegisterFormProps): React.ReactElement {
+export function RegisterForm(): React.ReactElement {
   const router: ReturnType<typeof useRouter> = useRouter();
   const [message, setMessage]: [string | null, (value: string | null) => void] = useState<
     string | null
-  >(initialError);
+  >(null);
   const [fieldErrors, setFieldErrors]: [FieldErrors, (value: FieldErrors) => void] =
     useState<FieldErrors>({});
   const [isPending, setIsPending]: [boolean, (value: boolean) => void] = useState<boolean>(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    const parsed: z.ZodSafeParseResult<RegisterInput> = registerSchema.safeParse(
+    const parsed: z.ZodSafeParseResult<RegisterData> = registerSchema.safeParse(
       Object.fromEntries(new FormData(event.currentTarget)),
     );
     setMessage(null);
@@ -73,9 +65,16 @@ export function RegisterForm({
     if (!parsed.success) return;
 
     setIsPending(true);
-    const { name, email, password }: RegisterInput = parsed.data;
+    const { name, username, email, phone, password }: RegisterData = parsed.data;
     const { error }: { error: { code?: string; status: number } | null } =
-      await authClient.signUp.email({ name, email, password });
+      await authClient.signUp.email({
+        name,
+        username,
+        // Vacío: el servidor guarda un marcador interno.
+        email: email ?? "",
+        password,
+        ...(phone ? { phone } : {}),
+      });
     if (error) {
       setMessage(getAuthErrorMessage(error));
       setIsPending(false);
@@ -113,12 +112,6 @@ export function RegisterForm({
           <Button type="submit" className="h-11" disabled={isPending}>
             {isPending ? "Creando…" : "Crear cuenta"}
           </Button>
-          {isGoogleEnabled ? (
-            <>
-              <FieldSeparator>o</FieldSeparator>
-              <GoogleButton allowRegistration onError={setMessage} />
-            </>
-          ) : null}
         </FieldGroup>
       </form>
     </div>

@@ -23,7 +23,7 @@ export function UserFilters({ filters }: { filters: ListUsersFilters }): React.R
         type="search"
         name="q"
         defaultValue={filters.q}
-        placeholder="Nombre, correo o teléfono"
+        placeholder="Nombre, usuario, correo o teléfono"
         aria-label="Buscar usuarios"
         className="col-span-2 md:col-span-1"
       />

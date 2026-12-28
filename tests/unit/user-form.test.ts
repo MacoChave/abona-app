@@ -29,7 +29,8 @@ describe("UserForm", (): void => {
     const user: UserListItem = {
       id: "0".repeat(24),
       name: "Ana López",
-      email: "ana@abona.gt",
+      username: "ana",
+      email: null,
       phone: null,
       roles: ["deudor"],
       status: "active",

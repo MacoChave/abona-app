@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { findAccessLinkOwner, type AccessLinkOwner } from "@/lib/auth/access-link";
-import { isGoogleEnabled } from "@/lib/env";
 import { SetPasswordForm } from "./set-password-form";
 
 export const metadata: Metadata = { title: "Tu acceso", robots: { index: false, follow: false } };
@@ -32,11 +31,11 @@ export default async function AccessPage({
       title={owner.isInvitation ? `Hola, ${owner.name}` : "Crea una contraseña nueva"}
       description={
         owner.isInvitation
-          ? `Crea tu contraseña para entrar con ${owner.email}.`
-          : `La usarás para entrar con ${owner.email}.`
+          ? `Crea tu contraseña para entrar con el usuario ${owner.username}.`
+          : `La usarás para entrar con el usuario ${owner.username}.`
       }
     >
-      <SetPasswordForm token={token} email={owner.email} isGoogleEnabled={isGoogleEnabled()} />
+      <SetPasswordForm token={token} username={owner.username} />
     </AuthShell>
   );
 }

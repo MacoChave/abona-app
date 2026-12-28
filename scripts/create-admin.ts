@@ -10,8 +10,8 @@ import { UserModel, type UserRecord } from "@/models/user";
 
 /** Crea el primer admin, o genera otro enlace si ese admin ya existe. */
 async function main(): Promise<void> {
-  const { values }: { values: { email?: string; name?: string } } = parseArgs({
-    options: { email: { type: "string" }, name: { type: "string" } },
+  const { values }: { values: { username?: string; email?: string; name?: string } } = parseArgs({
+    options: { username: { type: "string" }, email: { type: "string" }, name: { type: "string" } },
   });
   const parsed: z.ZodSafeParseResult<CreateUserData> = createUserSchema.safeParse({
     ...values,
@@ -19,23 +19,29 @@ async function main(): Promise<void> {
   });
   if (!parsed.success) {
     throw new Error(
-      `Uso: npm run admin:create -- --email correo --name "Nombre"\n${z.prettifyError(parsed.error)}`,
+      `Uso: npm run admin:create -- --username usuario --name "Nombre" [--email correo]\n${z.prettifyError(parsed.error)}`,
     );
   }
 
   await connectDb();
-  const existing: UserRecord | null = await UserModel.findOne({
-    email: parsed.data.email,
-  }).lean<UserRecord>();
+  const { username, email }: CreateUserData = parsed.data;
+  // Un admin creado antes de que existieran los usuarios se identifica por su correo.
+  if (email) {
+    await UserModel.updateOne(
+      { email, roles: "admin", username: { $exists: false } },
+      { username },
+    );
+  }
+  const existing: UserRecord | null = await UserModel.findOne({ username }).lean<UserRecord>();
   if (existing && !existing.roles.includes("admin")) {
-    throw new Error("Ese correo ya pertenece a un usuario sin rol de admin.");
+    throw new Error("Ese usuario ya existe y no tiene rol de admin.");
   }
 
   const admin: UserListItem = existing
     ? await prepareAccessReset(null, existing._id.toString())
     : await createUser(null, parsed.data);
   const link: AccessLink = await createAccessLink(admin.id, admin.status);
-  console.log(`Admin: ${admin.email}\nAbre este enlace para crear la contraseña:\n${link.url}`);
+  console.log(`Admin: ${admin.username}\nAbre este enlace para crear la contraseña:\n${link.url}`);
   // Better Auth crea sus índices en segundo plano y no avisa cuando termina.
   await wait(1_000);
 }

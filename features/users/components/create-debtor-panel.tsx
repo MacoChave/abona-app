@@ -54,8 +54,12 @@ export function CreateDebtorPanel(): React.ReactElement {
         hasRoles={false}
         submitLabel="Agregar deudor"
         validate={validate}
-        save={({ name, email, phone }: UserFormValues): Promise<ActionResult<AddedDebtorResult>> =>
-          createDebtorAction({ name, email, phone })
+        confirmation={{ code: "USERNAME_EXISTS", actionLabel: "Agregar al usuario existente" }}
+        save={(
+          { name, username, email, phone }: UserFormValues,
+          linkExisting: boolean,
+        ): Promise<ActionResult<AddedDebtorResult>> =>
+          createDebtorAction({ name, username, email, phone, linkExisting })
         }
         onSaved={setAdded}
       />

@@ -188,7 +188,10 @@ function UserRow({ user, isCurrentUser, onSelect, onEnable }: UserRowProps): Rea
             {user.name}
             {isCurrentUser ? <span className="font-normal text-muted-foreground"> (tú)</span> : null}
           </p>
-          <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+          <p className="truncate text-sm text-muted-foreground">
+            @{user.username}
+            {user.email ? ` · ${user.email}` : ""}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {user.roles.map((role: Role): React.ReactElement => (

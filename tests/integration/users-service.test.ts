@@ -19,13 +19,14 @@ import { UserModel } from "@/models/user";
 let admin: UserListItem;
 
 beforeEach(async (): Promise<void> => {
-  admin = await createUser(null, { name: "Marta Admin", email: "marta@abona.gt", roles: ["admin"] });
+  admin = await createUser(null, { name: "Marta Admin", username: "marta", roles: ["admin"] });
   await activateInvitedUser(admin.id);
 });
 
 function inviteAna(): Promise<UserListItem> {
   return createUser(admin.id, {
     name: "Ana López",
+    username: "ana",
     email: "ana@abona.gt",
     phone: "5555 1234",
     roles: ["deudor"],
@@ -50,18 +51,47 @@ describe("createUser", (): void => {
     });
   });
 
-  it("rechaza un correo repetido sin dejar rastro en la bitácora", async (): Promise<void> => {
+  it("rechaza un usuario o correo repetido sin dejar rastro en la bitácora", async (): Promise<void> => {
     await inviteAna();
     const before: number = await AuditLogModel.countDocuments();
-    await expect(inviteAna()).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
+    await expect(inviteAna()).rejects.toMatchObject({ code: "USERNAME_TAKEN" });
+    await expect(
+      createUser(admin.id, { name: "Otra", username: "otra", email: "ana@abona.gt", roles: ["deudor"] }),
+    ).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
     expect(await AuditLogModel.countDocuments()).toBe(before);
+  });
+});
+
+describe("sin correo", (): void => {
+  it("admite varias personas sin correo y no expone el marcador", async (): Promise<void> => {
+    for (const username of ["sin1", "sin2"]) {
+      const user: UserListItem = await createUser(admin.id, { name: "Sin Correo", username, roles: ["deudor"] });
+      expect(user.email).toBeNull();
+    }
+    expect((await listUsers(listUsersSchema.parse({ q: "invalid" }))).total).toBe(0);
+  });
+
+  it("permite quitar y poner el correo al editar", async (): Promise<void> => {
+    const ana: UserListItem = await inviteAna();
+    const base: { id: string; name: string; roles: UserListItem["roles"] } = {
+      id: ana.id,
+      name: ana.name,
+      roles: ana.roles,
+    };
+    expect((await updateUser(admin.id, base)).email).toBeNull();
+    expect((await updateUser(admin.id, { ...base, email: "nueva@abona.gt" })).email).toBe("nueva@abona.gt");
   });
 });
 
 describe("updateUser", (): void => {
   it("guarda los cambios y anota solo los campos modificados", async (): Promise<void> => {
     const ana: UserListItem = await inviteAna();
-    await updateUser(admin.id, { id: ana.id, name: "Ana López", roles: ["acreedor", "deudor"] });
+    await updateUser(admin.id, {
+      id: ana.id,
+      name: "Ana López",
+      email: "ana@abona.gt",
+      roles: ["acreedor", "deudor"],
+    });
 
     const saved: UserPage = await listUsers(listUsersSchema.parse({ q: "ana@" }));
     expect(saved.users[0]).toMatchObject({ phone: null, roles: ["acreedor", "deudor"] });
@@ -71,7 +101,13 @@ describe("updateUser", (): void => {
 
   it("no anota nada si no hubo cambios", async (): Promise<void> => {
     const ana: UserListItem = await inviteAna();
-    await updateUser(admin.id, { id: ana.id, name: ana.name, phone: "5555 1234", roles: ana.roles });
+    await updateUser(admin.id, {
+      id: ana.id,
+      name: ana.name,
+      email: "ana@abona.gt",
+      phone: "5555 1234",
+      roles: ana.roles,
+    });
     expect(await auditActions()).not.toContain("user.updated");
   });
 
@@ -125,7 +161,7 @@ describe("listUsers", (): void => {
   it("busca sin tildes y combina filtros de rol y estado", async (): Promise<void> => {
     await inviteAna();
     const byName: UserPage = await listUsers(listUsersSchema.parse({ q: "lopez" }));
-    expect(byName.users.map((user: UserListItem): string => user.email)).toEqual(["ana@abona.gt"]);
+    expect(byName.users.map((user: UserListItem): string => user.username)).toEqual(["ana"]);
 
     const none: UserPage = await listUsers(listUsersSchema.parse({ q: "lopez", estado: "active" }));
     expect(none.total).toBe(0);
@@ -137,6 +173,7 @@ describe("listUsers", (): void => {
     await UserModel.insertMany(
       Array.from({ length: USERS_PAGE_SIZE + 1 }, (_: unknown, index: number): object => ({
         name: `Persona ${index}`,
+        username: `persona${index}`,
         email: `persona${index}@abona.gt`,
         roles: ["deudor"],
       })),
@@ -148,6 +185,14 @@ describe("listUsers", (): void => {
 });
 
 describe("índices", (): void => {
+  it("el usuario es único en la base", async (): Promise<void> => {
+    await UserModel.init();
+    const indexes: { key: object; unique?: boolean }[] = await mongoose.connection
+      .collection("users")
+      .indexes();
+    expect(indexes).toContainEqual(expect.objectContaining({ key: { username: 1 }, unique: true }));
+  });
+
   it("el correo es único en la base", async (): Promise<void> => {
     const indexes: { key: object; unique?: boolean }[] = await mongoose.connection
       .collection("users")

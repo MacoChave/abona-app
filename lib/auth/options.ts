@@ -1,10 +1,21 @@
 import "server-only";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { APIError, betterAuth, type BetterAuthOptions, type GenericEndpointContext } from "better-auth";
+import { APIError, betterAuth, type GenericEndpointContext } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { username } from "better-auth/plugins";
 import { AUTH_COLLECTIONS } from "@/lib/collections";
 import type { Env } from "@/lib/env";
-import { nameSchema, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/features/users/schemas";
+import { isPlaceholderEmail, placeholderEmail } from "@/features/users/contact-email";
+import {
+  nameSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  phoneSchema,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  usernameSchema,
+} from "@/features/users/schemas";
 import { activateInvitedUser, recordRegistration } from "@/features/users/service";
 import { DEFAULT_ROLE } from "@/features/users/constants";
 import type { Mongoose } from "mongoose";
@@ -19,26 +30,14 @@ export const USER_DISABLED_CODE: string = "USER_DISABLED";
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type, @typescript-eslint/explicit-module-boundary-types
 export function createAuth(mongoose: Mongoose, env: Env) {
   const client: ReturnType<Mongoose["connection"]["getClient"]> = mongoose.connection.getClient();
-  const google: BetterAuthOptions["socialProviders"] =
-    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-      ? {
-          google: {
-            clientId: env.GOOGLE_CLIENT_ID,
-            clientSecret: env.GOOGLE_CLIENT_SECRET,
-            // Desde /login solo entra quien ya tiene usuario; /registro lo pide explícitamente.
-            disableImplicitSignUp: true,
-            prompt: "select_account",
-          },
-        }
-      : {};
-
   return betterAuth({
     appName: "Abona",
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: mongodbAdapter(client.db(mongoose.connection.name), { client }),
     // Los datos del usuario solo cambian desde el módulo admin, que deja bitácora.
-    disabledPaths: ["/update-user"],
+    // Se entra con usuario, no con correo; consultar nombres libres permitiría enumerarlos.
+    disabledPaths: ["/update-user", "/sign-in/email", "/is-username-available"],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
@@ -48,72 +47,64 @@ export function createAuth(mongoose: Mongoose, env: Env) {
         await activateInvitedUser(user.id);
       },
     },
-    socialProviders: google,
     user: {
       modelName: AUTH_COLLECTIONS.users,
       additionalFields: {
-        phone: { type: "string", required: false, input: false },
+        phone: { type: "string", required: false },
         // Con input: false, lo que envíe el navegador se ignora y se usa el valor por defecto.
         roles: { type: "string[]", required: true, input: false, defaultValue: [DEFAULT_ROLE] },
         status: { type: "string", required: true, input: false, defaultValue: "active" },
       },
     },
     session: { modelName: AUTH_COLLECTIONS.sessions, expiresIn: SEVEN_DAYS_IN_SECONDS },
-    account: {
-      modelName: AUTH_COLLECTIONS.credentials,
-      encryptOAuthTokens: true,
-      accountLinking: {
-        enabled: true,
-        // Permite aceptar una invitación con Google. El hook de `account` cubre el riesgo:
-        // que alguien haya registrado antes un correo ajeno con su propia contraseña.
-        requireLocalEmailVerified: false,
-      },
-    },
+    account: { modelName: AUTH_COLLECTIONS.credentials },
     verification: { modelName: AUTH_COLLECTIONS.verifications, storeIdentifier: "hashed" },
     rateLimit: {
       enabled: true,
       storage: "database",
       modelName: AUTH_COLLECTIONS.rateLimits,
       customRules: {
-        "/sign-in/email": { window: 60, max: 5 },
+        "/sign-in/username": { window: 60, max: 5 },
         "/sign-up/email": { window: 60, max: 5 },
         "/reset-password": { window: 60, max: 5 },
       },
     },
+    hooks: {
+      before: createAuthMiddleware(async (context: GenericEndpointContext) => {
+        if (context.path !== "/sign-up/email") return;
+        const body: Record<string, unknown> = (context.body ?? {}) as Record<string, unknown>;
+        if (!usernameSchema.safeParse(body.username).success) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_USERNAME", message: "Usuario no válido" });
+        }
+        const email: string = typeof body.email === "string" ? body.email.trim() : "";
+        // El marcador lo pone el servidor: nadie puede elegirlo desde el navegador.
+        if (isPlaceholderEmail(email)) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Correo no válido" });
+        }
+        return { context: { body: { ...body, email: email || placeholderEmail() } } };
+      }),
+    },
     databaseHooks: {
       user: {
         create: {
-          before: async (user: { name: string }): Promise<{ data: { name: string } }> => {
+          before: async (user: {
+            name: string;
+            phone?: unknown;
+          }): Promise<{ data: { name: string; phone?: string } }> => {
             const name: z.ZodSafeParseResult<string> = nameSchema.safeParse(user.name);
             if (!name.success) {
               throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: "Nombre no válido" });
             }
-            return { data: { name: name.data } };
+            const phone: z.ZodSafeParseResult<string | undefined> = phoneSchema.safeParse(
+              user.phone ?? undefined,
+            );
+            if (!phone.success) {
+              throw new APIError("BAD_REQUEST", { code: "INVALID_PHONE", message: "Teléfono no válido" });
+            }
+            return { data: { name: name.data, phone: phone.data } };
           },
           after: async (user: { id: string }): Promise<void> => {
             await recordRegistration(user.id);
-          },
-        },
-      },
-      account: {
-        create: {
-          before: async (
-            account: { userId: string; providerId: string },
-            context: GenericEndpointContext | null,
-          ): Promise<void> => {
-            if (account.providerId === "credential" || !context) return;
-            const { internalAdapter }: GenericEndpointContext["context"] = context.context;
-            const [user, credential]: [{ emailVerified: boolean } | null, object | null | undefined] =
-              await Promise.all([
-                internalAdapter.findUserById(account.userId),
-                internalAdapter.findCredentialAccount(account.userId),
-              ]);
-            if (credential && !user?.emailVerified) {
-              throw new APIError("FORBIDDEN", {
-                code: "PASSWORD_ACCOUNT_EXISTS",
-                message: "Ese correo ya tiene contraseña",
-              });
-            }
           },
         },
       },
@@ -133,14 +124,17 @@ export function createAuth(mongoose: Mongoose, env: Env) {
               });
             }
           },
-          after: async (session: { userId: string }): Promise<void> => {
-            // Primer acceso con Google: equivale a aceptar la invitación.
-            await activateInvitedUser(session.userId);
-          },
         },
       },
     },
-    plugins: [nextCookies()],
+    plugins: [
+      username({
+        displayUsername: false,
+        minUsernameLength: USERNAME_MIN_LENGTH,
+        maxUsernameLength: USERNAME_MAX_LENGTH,
+      }),
+      nextCookies(),
+    ],
   });
 }
 

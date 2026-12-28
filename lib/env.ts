@@ -1,23 +1,11 @@
 import "server-only";
 import { z } from "zod";
 
-const optionalText = z.preprocess(
-  (value: unknown): unknown => (value === "" ? undefined : value),
-  z.string().optional(),
-);
-
-const envSchema = z
-  .object({
-    MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, "Debe ser una URI de MongoDB"),
-    BETTER_AUTH_SECRET: z.string().min(32, "Debe tener al menos 32 caracteres"),
-    BETTER_AUTH_URL: z.url(),
-    GOOGLE_CLIENT_ID: optionalText,
-    GOOGLE_CLIENT_SECRET: optionalText,
-  })
-  .refine(
-    (env): boolean => Boolean(env.GOOGLE_CLIENT_ID) === Boolean(env.GOOGLE_CLIENT_SECRET),
-    { message: "Define GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET juntos", path: ["GOOGLE_CLIENT_ID"] },
-  );
+const envSchema = z.object({
+  MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, "Debe ser una URI de MongoDB"),
+  BETTER_AUTH_SECRET: z.string().min(32, "Debe tener al menos 32 caracteres"),
+  BETTER_AUTH_URL: z.url(),
+});
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -33,8 +21,4 @@ export function getEnv(): Env {
     cachedEnv = result.data;
   }
   return cachedEnv;
-}
-
-export function isGoogleEnabled(): boolean {
-  return Boolean(getEnv().GOOGLE_CLIENT_ID);
 }

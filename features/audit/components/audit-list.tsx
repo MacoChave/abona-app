@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format";
 const FIELD_LABELS: Record<string, string> = {
   name: "nombre",
   phone: "teléfono",
+  email: "correo",
   roles: "roles",
 };
 

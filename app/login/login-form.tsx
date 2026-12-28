@@ -2,10 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { GoogleButton } from "@/components/auth/google-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { signInSchema, type SignInInput } from "@/features/users/schemas";
 import { toFieldErrors, type FieldErrors } from "@/lib/action-result";
@@ -13,16 +12,11 @@ import { authClient } from "@/lib/auth/client";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 import type { z } from "zod";
 
-interface LoginFormProps {
-  isGoogleEnabled: boolean;
-  initialError: string | null;
-}
-
-export function LoginForm({ isGoogleEnabled, initialError }: LoginFormProps): React.ReactElement {
+export function LoginForm(): React.ReactElement {
   const router: ReturnType<typeof useRouter> = useRouter();
   const [message, setMessage]: [string | null, (value: string | null) => void] = useState<
     string | null
-  >(initialError);
+  >(null);
   const [fieldErrors, setFieldErrors]: [FieldErrors, (value: FieldErrors) => void] =
     useState<FieldErrors>({});
   const [isPending, setIsPending]: [boolean, (value: boolean) => void] = useState<boolean>(false);
@@ -39,7 +33,7 @@ export function LoginForm({ isGoogleEnabled, initialError }: LoginFormProps): Re
 
     setIsPending(true);
     const { error }: { error: { code?: string; status: number } | null } =
-      await authClient.signIn.email(parsed.data);
+      await authClient.signIn.username(parsed.data);
     if (error) {
       setMessage(getAuthErrorMessage(error));
       setIsPending(false);
@@ -58,17 +52,19 @@ export function LoginForm({ isGoogleEnabled, initialError }: LoginFormProps): Re
       ) : null}
       <form method="post" onSubmit={handleSubmit} noValidate>
         <FieldGroup>
-          <Field data-invalid={Boolean(fieldErrors.email)}>
-            <FieldLabel htmlFor="email">Correo</FieldLabel>
+          <Field data-invalid={Boolean(fieldErrors.username)}>
+            <FieldLabel htmlFor="username">Usuario</FieldLabel>
             <Input
-              id="email"
-              name="email"
-              type="email"
+              id="username"
+              name="username"
+              type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               className="h-11"
-              aria-invalid={Boolean(fieldErrors.email)}
+              aria-invalid={Boolean(fieldErrors.username)}
             />
-            <FieldError>{fieldErrors.email?.[0]}</FieldError>
+            <FieldError>{fieldErrors.username?.[0]}</FieldError>
           </Field>
           <Field data-invalid={Boolean(fieldErrors.password)}>
             <FieldLabel htmlFor="password">Contraseña</FieldLabel>
@@ -85,12 +81,6 @@ export function LoginForm({ isGoogleEnabled, initialError }: LoginFormProps): Re
           <Button type="submit" className="h-11" disabled={isPending}>
             {isPending ? "Entrando…" : "Iniciar sesión"}
           </Button>
-          {isGoogleEnabled ? (
-            <>
-              <FieldSeparator>o</FieldSeparator>
-              <GoogleButton onError={setMessage} />
-            </>
-          ) : null}
         </FieldGroup>
       </form>
     </div>

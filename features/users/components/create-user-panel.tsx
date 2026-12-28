@@ -9,7 +9,7 @@ import { createUserAction, type UserAccessLink } from "@/features/users/actions"
 import { AccessLinkPanel } from "@/features/users/components/access-link-panel";
 import { UserForm, type UserFormValues } from "@/features/users/components/user-form";
 import { createUserSchema, type CreateUserData } from "@/features/users/schemas";
-import { toFieldErrors, type FieldErrors } from "@/lib/action-result";
+import { toFieldErrors, type ActionResult, type FieldErrors } from "@/lib/action-result";
 
 function validate(values: UserFormValues): FieldErrors | null {
   const parsed: z.ZodSafeParseResult<CreateUserData> = createUserSchema.safeParse(values);
@@ -46,7 +46,7 @@ export function CreateUserPanel(): React.ReactElement {
       <UserForm<UserAccessLink>
         submitLabel="Crear usuario"
         validate={validate}
-        save={createUserAction}
+        save={(values: UserFormValues): Promise<ActionResult<UserAccessLink>> => createUserAction(values)}
         onSaved={setLink}
       />
     </>

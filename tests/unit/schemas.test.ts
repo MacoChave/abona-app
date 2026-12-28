@@ -10,15 +10,17 @@ import { toFieldErrors } from "@/lib/action-result";
 
 const validUser: CreateUserInput = {
   name: "  Ana López ",
+  username: " Ana.Lopez ",
   email: " Ana@Correo.COM ",
   phone: "5555 1234",
   roles: ["deudor", "acreedor", "deudor"],
 };
 
 describe("createUserSchema", (): void => {
-  it("normaliza nombre, correo y roles", (): void => {
+  it("normaliza nombre, usuario, correo y roles", (): void => {
     expect(createUserSchema.parse(validUser)).toEqual({
       name: "Ana López",
+      username: "ana.lopez",
       email: "ana@correo.com",
       phone: "5555 1234",
       roles: ["acreedor", "deudor"],
@@ -29,8 +31,15 @@ describe("createUserSchema", (): void => {
     expect(createUserSchema.parse({ ...validUser, phone: "  " }).phone).toBeUndefined();
   });
 
+  it("admite no dar correo y rechaza el marcador interno", (): void => {
+    expect(createUserSchema.parse({ ...validUser, email: " " }).email).toBeUndefined();
+    expect(createUserSchema.safeParse({ ...validUser, email: "x@sin-correo.invalid" }).success).toBe(false);
+  });
+
   it.each([
     ["name", { name: "A" }],
+    ["username", { username: "ab" }],
+    ["username", { username: "ana lópez" }],
     ["email", { email: "ana@" }],
     ["phone", { phone: "abc" }],
     ["roles", { roles: [] }],

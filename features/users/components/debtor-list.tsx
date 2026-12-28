@@ -38,7 +38,7 @@ export function DebtorList({ debtors }: { debtors: DebtorListItem[] }): React.Re
           <li key={debtor.id} className="flex items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{debtor.name}</p>
-              <p className="truncate text-sm text-muted-foreground">{debtor.email}</p>
+              <p className="truncate text-sm text-muted-foreground">@{debtor.username}</p>
               <StatusLabel status={debtor.status} className="mt-1" />
             </div>
             {debtor.canInvite ? (

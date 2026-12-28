@@ -28,6 +28,7 @@ import type { ActionResult, FieldErrors } from "@/lib/action-result";
 
 export interface UserFormValues {
   name: string;
+  username: string;
   email: string;
   phone: string;
   roles: Role[];
@@ -41,11 +42,19 @@ interface UserFormProps<T> {
   hasRoles?: boolean;
   /** Valida en el navegador con el mismo esquema que usa el servidor. */
   validate: (values: UserFormValues) => FieldErrors | null;
-  save: (values: UserFormValues) => Promise<ActionResult<T>>;
+  /** `confirmed` es true cuando se acepta el aviso de `confirmation`. */
+  save: (values: UserFormValues, confirmed: boolean) => Promise<ActionResult<T>>;
+  /** Error que se puede aceptar y reenviar, con el texto de su botón. */
+  confirmation?: { code: string; actionLabel: string };
   onSaved: (data: T) => void;
 }
 
-type FormState = { message: string | null; fieldErrors: FieldErrors };
+type FormState = {
+  message: string | null;
+  fieldErrors: FieldErrors;
+  /** Valores a reenviar si la persona confirma. */
+  pending?: UserFormValues;
+};
 
 const CLEAN_STATE: FormState = { message: null, fieldErrors: {} };
 
@@ -53,6 +62,7 @@ function readValues(form: HTMLFormElement): UserFormValues {
   const data: FormData = new FormData(form);
   return {
     name: String(data.get("name") ?? ""),
+    username: String(data.get("username") ?? ""),
     email: String(data.get("email") ?? ""),
     phone: String(data.get("phone") ?? ""),
     roles: data.getAll("roles") as Role[],
@@ -65,12 +75,13 @@ export function UserForm<T>({
   hasRoles = true,
   validate,
   save,
+  confirmation,
   onSaved,
 }: UserFormProps<T>): React.ReactElement {
   const [state, setState]: [FormState, (value: FormState) => void] =
     useState<FormState>(CLEAN_STATE);
   const [isPending, startTransition]: [boolean, React.TransitionStartFunction] = useTransition();
-  const { message, fieldErrors }: FormState = state;
+  const { message, fieldErrors, pending }: FormState = state;
   const initialRoles: Role[] = user?.roles ?? [DEFAULT_ROLE];
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
@@ -81,11 +92,21 @@ export function UserForm<T>({
       setState({ message: null, fieldErrors: errors });
       return;
     }
+    submit(values, false);
+  }
+
+  function submit(values: UserFormValues, confirmed: boolean): void {
     setState(CLEAN_STATE);
     startTransition(async (): Promise<void> => {
-      const result: ActionResult<T> = await save(values);
+      const result: ActionResult<T> = await save(values, confirmed);
       if (result.ok) onSaved(result.data);
-      else setState({ message: result.message, fieldErrors: result.fieldErrors ?? {} });
+      else {
+        setState({
+          message: result.message,
+          fieldErrors: result.fieldErrors ?? {},
+          pending: confirmation && result.code === confirmation.code ? values : undefined,
+        });
+      }
     });
   }
 
@@ -93,7 +114,21 @@ export function UserForm<T>({
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
       {message && Object.keys(fieldErrors).length === 0 ? (
         <Alert variant="destructive">
-          <AlertDescription>{message}</AlertDescription>
+          <AlertDescription>
+            {message}
+            {pending && confirmation ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                disabled={isPending}
+                onClick={(): void => submit(pending, true)}
+              >
+                {confirmation.actionLabel}
+              </Button>
+            ) : null}
+          </AlertDescription>
         </Alert>
       ) : null}
       <FieldGroup className="gap-5">
@@ -108,19 +143,32 @@ export function UserForm<T>({
           />
           <FieldError>{fieldErrors.name?.[0]}</FieldError>
         </Field>
+        <Field data-invalid={Boolean(fieldErrors.username)}>
+          <FieldLabel htmlFor="username">Usuario</FieldLabel>
+          <Input
+            id="username"
+            name="username"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            defaultValue={user?.username}
+            readOnly={Boolean(user)}
+            className="read-only:bg-muted read-only:text-muted-foreground"
+            aria-invalid={Boolean(fieldErrors.username)}
+          />
+          {user ? <FieldDescription>Con él entra y no cambia.</FieldDescription> : null}
+          <FieldError>{fieldErrors.username?.[0]}</FieldError>
+        </Field>
         <Field data-invalid={Boolean(fieldErrors.email)}>
-          <FieldLabel htmlFor="email">Correo</FieldLabel>
+          <FieldLabel htmlFor="email">Correo (opcional)</FieldLabel>
           <Input
             id="email"
             name="email"
             type="email"
             autoComplete="off"
-            defaultValue={user?.email}
-            readOnly={Boolean(user)}
-            className="read-only:bg-muted read-only:text-muted-foreground"
+            defaultValue={user?.email ?? ""}
             aria-invalid={Boolean(fieldErrors.email)}
           />
-          {user ? <FieldDescription>El correo identifica al usuario y no cambia.</FieldDescription> : null}
           <FieldError>{fieldErrors.email?.[0]}</FieldError>
         </Field>
         <Field data-invalid={Boolean(fieldErrors.phone)}>

@@ -41,7 +41,7 @@ export default async function DebtorsPage({
             type="search"
             name="q"
             defaultValue={filters.q}
-            placeholder="Nombre o correo"
+            placeholder="Nombre o usuario"
             aria-label="Buscar deudores"
           />
           <Button type="submit" variant="outline">

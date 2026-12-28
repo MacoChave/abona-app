@@ -6,6 +6,8 @@ import { ROLES, USER_STATUSES, type Role, type UserStatus } from "@/features/use
 export interface UserRecord {
   _id: Types.ObjectId;
   name: string;
+  username: string;
+  /** Marcador interno si la persona no dio correo; ver `contactEmail`. */
   email: string;
   emailVerified: boolean;
   image?: string | null;
@@ -25,6 +27,7 @@ export type UserDocument = HydratedDocument<UserRecord>;
 const userSchema: Schema<UserRecord> = new Schema<UserRecord>(
   {
     name: { type: String, required: true, trim: true },
+    username: { type: String, required: true, unique: true, sparse: true, lowercase: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     emailVerified: { type: Boolean, required: true, default: false },
     image: { type: String },

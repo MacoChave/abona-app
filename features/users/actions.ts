@@ -28,13 +28,19 @@ import {
   type AddedDebtor,
   type UserListItem,
 } from "@/features/users/service";
-import { toFieldErrors, type ActionResult } from "@/lib/action-result";
+import { toFieldErrors, type ActionResult, type FieldErrors } from "@/lib/action-result";
 import { createAccessLink, type AccessLink } from "@/lib/auth/access-link";
 import { getUserWithRole, type CurrentUser } from "@/lib/auth/session";
 
 export interface UserAccessLink extends AccessLink {
   userName: string;
   isInvitation: boolean;
+}
+
+function fieldErrorsFor(error: UserError): FieldErrors | undefined {
+  if (error.code === "EMAIL_TAKEN") return { email: [error.message] };
+  if (error.code === "USERNAME_TAKEN") return { username: [error.message] };
+  return undefined;
 }
 
 /** Aplica a toda acción del módulo: rol requerido, validación con Zod y errores previstos. */
@@ -65,7 +71,8 @@ async function runAction<Schema extends z.ZodType, T>(
       return {
         ok: false,
         message: error.message,
-        fieldErrors: error.code === "EMAIL_TAKEN" ? { email: [error.message] } : undefined,
+        code: error.code,
+        fieldErrors: fieldErrorsFor(error),
       };
     }
     console.error("Falló una acción de usuarios", error);

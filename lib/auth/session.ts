@@ -10,7 +10,7 @@ import type { Auth } from "@/lib/auth/options";
 export interface CurrentUser {
   id: string;
   name: string;
-  email: string;
+  username: string;
   roles: Role[];
 }
 
@@ -23,8 +23,8 @@ export const getCurrentUser: () => Promise<CurrentUser | null> = cache(
       headers: requestHeaders,
     });
     if (!session || session.user.status !== "active") return null;
-    const { id, name, email, roles }: typeof session.user = session.user;
-    return { id, name, email, roles: roles as Role[] };
+    const { id, name, username, roles }: typeof session.user = session.user;
+    return { id, name, username: username ?? "", roles: roles as Role[] };
   },
 );
 

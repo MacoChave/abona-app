@@ -23,7 +23,7 @@ export default async function AppLayout({
           </Link>
           <MainNav items={navItemsFor(user.roles)} />
           <div className="ml-auto">
-            <UserMenu name={user.name} email={user.email} />
+            <UserMenu name={user.name} username={user.username} />
           </div>
         </div>
       </header>

@@ -16,10 +16,10 @@ import { authClient } from "@/lib/auth/client";
 
 interface UserMenuProps {
   name: string;
-  email: string;
+  username: string;
 }
 
-export function UserMenu({ name, email }: UserMenuProps): React.ReactElement {
+export function UserMenu({ name, username }: UserMenuProps): React.ReactElement {
   const router: ReturnType<typeof useRouter> = useRouter();
 
   async function handleSignOut(): Promise<void> {
@@ -42,7 +42,7 @@ export function UserMenu({ name, email }: UserMenuProps): React.ReactElement {
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel>
           <span className="block truncate">{name}</span>
-          <span className="block truncate font-normal text-muted-foreground">{email}</span>
+          <span className="block truncate font-normal text-muted-foreground">@{username}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={(): void => void handleSignOut()}>

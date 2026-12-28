@@ -20,7 +20,7 @@ export interface AccessLink {
 
 export interface AccessLinkOwner {
   name: string;
-  email: string;
+  username: string;
   isInvitation: boolean;
 }
 
@@ -54,5 +54,5 @@ export async function findAccessLinkOwner(token: string): Promise<AccessLinkOwne
 
   const user: UserRecord | null = await UserModel.findById(verification.value).lean<UserRecord>();
   if (!user || user.status === "disabled") return null;
-  return { name: user.name, email: user.email, isInvitation: user.status === "invited" };
+  return { name: user.name, username: user.username, isInvitation: user.status === "invited" };
 }

@@ -12,8 +12,6 @@ uri.pathname = `/abona_test_${randomUUID().slice(0, 8)}`;
 process.env.MONGODB_URI = uri.toString();
 process.env.BETTER_AUTH_SECRET = "secreto-solo-para-pruebas-0123456789";
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
-process.env.GOOGLE_CLIENT_ID = "";
-process.env.GOOGLE_CLIENT_SECRET = "";
 
 beforeAll(async (): Promise<void> => {
   await connectDb();

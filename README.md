@@ -2,7 +2,7 @@
 
 PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 16, TypeScript, MongoDB, Better Auth y shadcn/ui.
 
-**Estado:** fase 1 de 5. Incluye registro, acceso con correo y Google, roles, gestión de usuarios y bitácora.
+**Estado:** fase 1 de 5. Incluye registro, acceso con usuario y contraseña, roles, gestión de usuarios y bitácora.
 
 | Quién | Puede crear |
 | --- | --- |
@@ -23,14 +23,14 @@ PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 1
 3. Crea el primer admin. El comando imprime un enlace para definir su contraseña:
 
    ```bash
-   docker compose run --rm --build cli npm run admin:create -- --email tu@correo.com --name "Tu nombre"
+   docker compose run --rm --build cli npm run admin:create -- --username tu_usuario --name "Tu nombre"
    ```
 
 4. Abre el enlace. La aplicación queda en http://localhost:3000.
 
 Si los puertos están ocupados, define `APP_PORT` o `MONGO_PORT` en `.env`. Si cambias `APP_PORT`, cambia también `BETTER_AUTH_URL`.
 
-Si un admin pierde su acceso, repite el paso 3 con el mismo correo: genera otro enlace.
+Si un admin pierde su acceso, repite el paso 3 con el mismo usuario: genera otro enlace.
 
 ## Pruebas
 
@@ -48,9 +48,9 @@ npm install
 npm run dev
 ```
 
-## Acceso con Google
+## Cuentas
 
-Define `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, y registra `{BETTER_AUTH_URL}/api/auth/callback/google` como URI de redirección. En `/login` solo entra quien ya tiene usuario; en `/registro` se crea la cuenta como acreedor.
+Cada persona entra con **usuario y contraseña**. El correo y el teléfono son opcionales, y el usuario no se cambia. Si un admin se creó antes de que existieran los usuarios, repite el paso 3 con `--username`, `--name` y su `--email` para asignarle uno.
 
 ## Estructura
 

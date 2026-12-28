@@ -3,17 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { z } from "zod";
-import { GoogleButton } from "@/components/auth/google-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   PASSWORD_MIN_LENGTH,
@@ -26,17 +18,12 @@ import { getAuthErrorMessage } from "@/lib/auth/errors";
 
 interface SetPasswordFormProps {
   token: string;
-  email: string;
-  isGoogleEnabled: boolean;
+  username: string;
 }
 
 type AuthError = { code?: string; status: number } | null;
 
-export function SetPasswordForm({
-  token,
-  email,
-  isGoogleEnabled,
-}: SetPasswordFormProps): React.ReactElement {
+export function SetPasswordForm({ token, username }: SetPasswordFormProps): React.ReactElement {
   const router: ReturnType<typeof useRouter> = useRouter();
   const [message, setMessage]: [string | null, (value: string | null) => void] = useState<
     string | null
@@ -66,7 +53,10 @@ export function SetPasswordForm({
       return;
     }
     // La contraseña ya quedó guardada: si el acceso automático falla, puede entrar a mano.
-    const signIn: { error: AuthError } = await authClient.signIn.email({ email, password });
+    const signIn: { error: AuthError } = await authClient.signIn.username({
+      username,
+      password,
+    });
     router.replace(signIn.error ? "/login" : "/");
     router.refresh();
   }
@@ -79,7 +69,7 @@ export function SetPasswordForm({
         </Alert>
       ) : null}
       <form method="post" onSubmit={handleSubmit} noValidate>
-        <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
+        <input type="hidden" name="username" autoComplete="username" value={username} readOnly />
         <FieldGroup>
           <Field data-invalid={Boolean(fieldErrors.password)}>
             <FieldLabel htmlFor="password">Contraseña</FieldLabel>
@@ -112,12 +102,6 @@ export function SetPasswordForm({
           <Button type="submit" className="h-11" disabled={isPending}>
             {isPending ? "Guardando…" : "Guardar y entrar"}
           </Button>
-          {isGoogleEnabled ? (
-            <>
-              <FieldSeparator>o</FieldSeparator>
-              <GoogleButton onError={setMessage} />
-            </>
-          ) : null}
         </FieldGroup>
       </form>
     </div>

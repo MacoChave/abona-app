@@ -10,6 +10,7 @@ import type {
   ListUsersFilters,
   UpdateUserData,
 } from "@/features/users/schemas";
+import { contactEmail, isPlaceholderEmail, placeholderEmail } from "@/features/users/contact-email";
 import { AUTH_COLLECTIONS } from "@/lib/collections";
 import { connectDb, withTransaction } from "@/lib/db";
 import { toSearchRegex } from "@/lib/search";
@@ -19,6 +20,8 @@ export const USERS_PAGE_SIZE: number = 20;
 
 export type UserErrorCode =
   | "EMAIL_TAKEN"
+  | "USERNAME_TAKEN"
+  | "USERNAME_EXISTS"
   | "NOT_FOUND"
   | "SELF_DISABLE"
   | "SELF_DEMOTE"
@@ -30,6 +33,8 @@ export type UserErrorCode =
 
 const ERROR_MESSAGES: Record<UserErrorCode, string> = {
   EMAIL_TAKEN: "Ya existe un usuario con ese correo.",
+  USERNAME_TAKEN: "Ese usuario ya está en uso. Elige otro.",
+  USERNAME_EXISTS: "Ese usuario ya existe. Confirma si quieres agregarlo a tus deudores.",
   NOT_FOUND: "Ese usuario ya no existe.",
   SELF_DISABLE: "No puedes desactivar tu propio usuario.",
   SELF_DEMOTE: "No puedes quitarte el rol de admin.",
@@ -54,7 +59,8 @@ export class UserError extends Error {
 export interface UserListItem {
   id: string;
   name: string;
-  email: string;
+  username: string;
+  email: string | null;
   phone: string | null;
   roles: Role[];
   status: UserStatus;
@@ -74,7 +80,8 @@ function toListItem(user: UserRecord): UserListItem {
   return {
     id: user._id.toString(),
     name: user.name,
-    email: user.email,
+    username: user.username,
+    email: contactEmail(user.email),
     phone: user.phone ?? null,
     roles: [...user.roles],
     status: user.status,
@@ -108,10 +115,15 @@ async function hasCredentials(userId: Types.ObjectId, session: ClientSession): P
   return count > 0;
 }
 
-function toEmailTakenError(error: unknown): unknown {
-  return error instanceof MongoServerError && error.code === 11000
-    ? new UserError("EMAIL_TAKEN")
-    : error;
+function toTakenError(error: unknown): unknown {
+  if (!(error instanceof MongoServerError) || error.code !== 11000) return error;
+  const keys: object = (error.keyPattern as object | undefined) ?? {};
+  return new UserError("username" in keys ? "USERNAME_TAKEN" : "EMAIL_TAKEN");
+}
+
+/** Los marcadores de "sin correo" no cuentan como coincidencia. */
+function searchByEmail(regex: RegExp): QueryFilter<UserRecord> {
+  return { email: { $regex: regex, $not: /@sin-correo\.invalid$/ } };
 }
 
 export async function listUsers(filters: ListUsersFilters): Promise<UserPage> {
@@ -119,7 +131,7 @@ export async function listUsers(filters: ListUsersFilters): Promise<UserPage> {
   const query: QueryFilter<UserRecord> = {};
   if (filters.q) {
     const regex: RegExp = toSearchRegex(filters.q);
-    query.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+    query.$or = [{ name: regex }, { username: regex }, searchByEmail(regex), { phone: regex }];
   }
   if (filters.rol) query.roles = filters.rol;
   if (filters.estado) query.status = filters.estado;
@@ -155,6 +167,7 @@ export async function createUser(actorId: ActorId, data: CreateUserData): Promis
     return await withTransaction(async (session: ClientSession): Promise<UserListItem> => {
       const user: UserDocument = new UserModel({
         ...data,
+        email: data.email ?? placeholderEmail(),
         status: "invited",
         createdBy: actorId ?? undefined,
       });
@@ -166,38 +179,49 @@ export async function createUser(actorId: ActorId, data: CreateUserData): Promis
       return toListItem(user);
     });
   } catch (error: unknown) {
-    throw toEmailTakenError(error);
+    throw toTakenError(error);
   }
 }
 
 export async function updateUser(actorId: string, data: UpdateUserData): Promise<UserListItem> {
-  return withTransaction(async (session: ClientSession): Promise<UserListItem> => {
-    const user: UserDocument = await findUserOrThrow(data.id, session);
-    if (actorId === user.id && !data.roles.includes("admin")) throw new UserError("SELF_DEMOTE");
+  try {
+    return await withTransaction(async (session: ClientSession): Promise<UserListItem> => {
+      const user: UserDocument = await findUserOrThrow(data.id, session);
+      if (actorId === user.id && !data.roles.includes("admin")) throw new UserError("SELF_DEMOTE");
 
-    const before: UserListItem = toListItem(user);
-    const after: UserListItem = {
-      ...before,
-      name: data.name,
-      phone: data.phone ?? null,
-      roles: data.roles,
-    };
-    const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const field of ["name", "phone", "roles"] as const) {
-      if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) {
-        changes[field] = { from: before[field], to: after[field] };
+      const before: UserListItem = toListItem(user);
+      const after: UserListItem = {
+        ...before,
+        name: data.name,
+        email: data.email ?? null,
+        phone: data.phone ?? null,
+        roles: data.roles,
+      };
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      for (const field of ["name", "email", "phone", "roles"] as const) {
+        if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) {
+          changes[field] = { from: before[field], to: after[field] };
+        }
       }
-    }
-    if (Object.keys(changes).length === 0) return before;
+      if (Object.keys(changes).length === 0) return before;
 
-    user.set({ name: after.name, phone: data.phone, roles: after.roles });
-    await user.save({ session });
-    await recordUserEvent(
-      { actorId, action: "user.updated", userId: user.id, meta: { changes } },
-      session,
-    );
-    return after;
-  });
+      user.set({ name: after.name, phone: data.phone, roles: after.roles });
+      if ("email" in changes) {
+        // Quitar el correo deja un marcador; uno que ya era marcador se conserva.
+        user.email =
+          data.email ?? (isPlaceholderEmail(user.email) ? user.email : placeholderEmail());
+        user.emailVerified = false;
+      }
+      await user.save({ session });
+      await recordUserEvent(
+        { actorId, action: "user.updated", userId: user.id, meta: { changes } },
+        session,
+      );
+      return after;
+    });
+  } catch (error: unknown) {
+    throw toTakenError(error);
+  }
 }
 
 export async function setUserStatus(
@@ -278,7 +302,7 @@ export async function recordRegistration(userId: string): Promise<void> {
 export interface DebtorListItem {
   id: string;
   name: string;
-  email: string;
+  username: string;
   status: UserStatus;
   /** Lo creó este acreedor y todavía no acepta: puede renovar su invitación. */
   canInvite: boolean;
@@ -293,7 +317,7 @@ export interface DebtorPage {
 
 export interface AddedDebtor {
   user: UserListItem;
-  /** false si el correo ya tenía usuario: solo se agregó a la lista del acreedor. */
+  /** false si el usuario ya existía: solo se agregó a la lista del acreedor. */
   isNew: boolean;
 }
 
@@ -309,7 +333,7 @@ export async function listDebtors(
   const query: QueryFilter<UserRecord> = { creditorIds: new Types.ObjectId(creditorId) };
   if (filters.q) {
     const regex: RegExp = toSearchRegex(filters.q);
-    query.$or = [{ name: regex }, { email: regex }];
+    query.$or = [{ name: regex }, { username: regex }];
   }
   const { records, ...rest }: RecordPage = await findPage(query, filters.pagina);
   return {
@@ -318,7 +342,7 @@ export async function listDebtors(
       (user: UserRecord): DebtorListItem => ({
         id: user._id.toString(),
         name: user.name,
-        email: user.email,
+        username: user.username,
         status: user.status,
         canInvite: canInvite(creditorId, user),
       }),
@@ -327,19 +351,21 @@ export async function listDebtors(
 }
 
 /**
- * Crea al deudor. Si el correo ya tiene usuario, lo agrega a la lista del acreedor sin
- * cambiar sus datos y sin emitir un enlace, que le daría acceso a una cuenta ajena.
+ * Crea al deudor. Si el usuario ya existe y el acreedor lo confirma, lo agrega a su lista
+ * sin cambiar sus datos y sin emitir un enlace, que le daría acceso a una cuenta ajena.
  */
 export async function addDebtor(creditorId: string, data: CreateDebtorData): Promise<AddedDebtor> {
   try {
     return await withTransaction(async (session: ClientSession): Promise<AddedDebtor> => {
       const creditor: Types.ObjectId = new Types.ObjectId(creditorId);
-      const existing: UserDocument | null = await UserModel.findOne({ email: data.email }).session(
-        session,
-      );
+      const { linkExisting, ...fields }: CreateDebtorData = data;
+      const existing: UserDocument | null = await UserModel.findOne({
+        username: fields.username,
+      }).session(session);
       if (!existing) {
         const user: UserDocument = new UserModel({
-          ...data,
+          ...fields,
+          email: fields.email ?? placeholderEmail(),
           roles: ["deudor"],
           status: "invited",
           createdBy: creditor,
@@ -363,6 +389,8 @@ export async function addDebtor(creditorId: string, data: CreateDebtorData): Pro
       const isLinked: boolean = existing.creditorIds.some((id: Types.ObjectId): boolean =>
         id.equals(creditor),
       );
+      // Un nombre de usuario se repite con facilidad: no se vincula a nadie sin confirmar.
+      if (!isLinked && !linkExisting) throw new UserError("USERNAME_EXISTS");
       if (!isLinked) {
         existing.creditorIds.push(creditor);
         if (!existing.roles.includes("deudor")) existing.roles.push("deudor");
@@ -375,7 +403,7 @@ export async function addDebtor(creditorId: string, data: CreateDebtorData): Pro
       return { user: toListItem(existing), isNew: false };
     });
   } catch (error: unknown) {
-    throw toEmailTakenError(error);
+    throw toTakenError(error);
   }
 }
 
