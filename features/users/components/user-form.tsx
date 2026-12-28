@@ -16,7 +16,13 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES, type Role } from "@/features/users/constants";
+import {
+  DEFAULT_ROLE,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  ROLES,
+  type Role,
+} from "@/features/users/constants";
 import type { UserListItem } from "@/features/users/service";
 import type { ActionResult, FieldErrors } from "@/lib/action-result";
 
@@ -28,7 +34,7 @@ export interface UserFormValues {
 }
 
 interface UserFormProps<T> {
-  /** Sin usuario, el formulario invita a una persona nueva. */
+  /** Sin usuario, el formulario crea uno nuevo con el rol por defecto. */
   user?: UserListItem;
   submitLabel: string;
   /** Valida en el navegador con el mismo esquema que usa el servidor. */
@@ -62,6 +68,7 @@ export function UserForm<T>({
     useState<FormState>(CLEAN_STATE);
   const [isPending, startTransition]: [boolean, React.TransitionStartFunction] = useTransition();
   const { message, fieldErrors }: FormState = state;
+  const initialRoles: Role[] = user?.roles ?? [DEFAULT_ROLE];
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -135,7 +142,7 @@ export function UserForm<T>({
                 id={`role-${role}`}
                 name="roles"
                 value={role}
-                defaultChecked={user?.roles.includes(role)}
+                defaultChecked={initialRoles.includes(role)}
               />
               <FieldContent className="gap-0.5">
                 <FieldLabel htmlFor={`role-${role}`}>{ROLE_LABELS[role]}</FieldLabel>

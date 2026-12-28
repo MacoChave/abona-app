@@ -4,12 +4,11 @@ import { CopyIcon, Share2Icon } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { UserAccessLink } from "@/features/users/actions";
 import { formatDateTime } from "@/lib/format";
 
-/** Contenido de diálogo. El enlace se ve una sola vez: en la base solo queda su hash. */
+/** El enlace se ve una sola vez: en la base solo queda su hash. */
 export function AccessLinkPanel({ link }: { link: UserAccessLink }): React.ReactElement {
   const inputRef: React.RefObject<HTMLInputElement | null> = useRef<HTMLInputElement>(null);
 
@@ -37,15 +36,10 @@ export function AccessLinkPanel({ link }: { link: UserAccessLink }): React.React
 
   return (
     <div className="space-y-5">
-      <DialogHeader>
-        <DialogTitle>
-          {link.isInvitation ? "Envía la invitación" : "Envía el enlace de acceso"}
-        </DialogTitle>
-        <DialogDescription>
-          Comparte este enlace solo con {link.userName}. Sirve una vez y no se vuelve a mostrar.
-          Vence: {formatDateTime(new Date(link.expiresAt))}
-        </DialogDescription>
-      </DialogHeader>
+      <p className="text-sm text-muted-foreground">
+        Comparte este enlace solo con {link.userName}. Sirve una vez y no se vuelve a mostrar. Vence:{" "}
+        {formatDateTime(new Date(link.expiresAt))}
+      </p>
       <Input
         ref={inputRef}
         readOnly

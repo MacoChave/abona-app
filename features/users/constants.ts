@@ -1,6 +1,9 @@
 export const ROLES = ["admin", "acreedor", "deudor"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Rol marcado de entrada al crear un usuario. */
+export const DEFAULT_ROLE: Role = "acreedor";
+
 export const USER_STATUSES = ["invited", "active", "disabled"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 

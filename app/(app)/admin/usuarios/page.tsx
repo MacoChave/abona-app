@@ -1,7 +1,9 @@
+import { UserPlusIcon } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pager } from "@/components/layout/pager";
-import { InviteUserButton } from "@/features/users/components/invite-user-button";
+import { Button } from "@/components/ui/button";
 import { UserFilters } from "@/features/users/components/user-filters";
 import { UserList } from "@/features/users/components/user-list";
 import { listUsersSchema, type ListUsersFilters } from "@/features/users/schemas";
@@ -29,7 +31,12 @@ export default async function UsersPage({
   return (
     <>
       <PageHeader title="Usuarios" description={total === 1 ? "1 usuario" : `${total} usuarios`}>
-        <InviteUserButton />
+        <Button asChild>
+          <Link href="/admin/usuarios/nuevo">
+            <UserPlusIcon />
+            Crear usuario
+          </Link>
+        </Button>
       </PageHeader>
       <UserFilters key={JSON.stringify(filters)} filters={filters} />
       <UserList users={users} currentUserId={currentUser.id} />

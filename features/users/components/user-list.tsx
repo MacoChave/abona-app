@@ -121,7 +121,17 @@ export function UserList({ users, currentUserId }: UserListProps): React.ReactEl
           {dialog?.type === "edit" ? (
             <EditUser user={dialog.user} onClose={closeDialog} />
           ) : dialog?.type === "link" ? (
-            <AccessLinkPanel link={dialog.link} />
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {dialog.link.isInvitation ? "Envía la invitación" : "Envía el enlace de acceso"}
+                </DialogTitle>
+                <DialogDescription className="sr-only">
+                  Enlace de un solo uso para {dialog.link.userName}
+                </DialogDescription>
+              </DialogHeader>
+              <AccessLinkPanel link={dialog.link} />
+            </>
           ) : null}
         </DialogContent>
       </Dialog>
