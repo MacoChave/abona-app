@@ -2,7 +2,14 @@
 
 PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 16, TypeScript, MongoDB, Better Auth y shadcn/ui.
 
-**Estado:** fase 1 de 5. Incluye acceso con correo y Google, roles (admin, acreedor, deudor), gestión de usuarios y bitácora.
+**Estado:** fase 1 de 5. Incluye registro, acceso con correo y Google, roles, gestión de usuarios y bitácora.
+
+| Quién | Puede crear |
+| --- | --- |
+| Sin usuario | Su propia cuenta, siempre como acreedor (`/registro`) |
+| Admin | Usuarios admin, acreedor y deudor (`/admin/usuarios`) |
+| Acreedor | Deudores (`/acreedor/deudores`) |
+| Deudor | Nada. Entra con la invitación de su acreedor |
 
 ## Empezar con Docker
 
@@ -43,7 +50,7 @@ npm run dev
 
 ## Acceso con Google
 
-Define `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, y registra `{BETTER_AUTH_URL}/api/auth/callback/google` como URI de redirección. Solo entran correos que un admin ya invitó.
+Define `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, y registra `{BETTER_AUTH_URL}/api/auth/callback/google` como URI de redirección. En `/login` solo entra quien ya tiene usuario; en `/registro` se crea la cuenta como acreedor.
 
 ## Estructura
 

@@ -5,16 +5,22 @@ import { authClient } from "@/lib/auth/client";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 
 interface GoogleButtonProps {
+  /** Crea la cuenta si el correo no existe. */
+  allowRegistration?: boolean;
   onError: (message: string) => void;
 }
 
-export function GoogleButton({ onError }: GoogleButtonProps): React.ReactElement {
+export function GoogleButton({
+  allowRegistration = false,
+  onError,
+}: GoogleButtonProps): React.ReactElement {
   async function handleClick(): Promise<void> {
     const { error }: { error: { code?: string; status: number } | null } =
       await authClient.signIn.social({
         provider: "google",
         callbackURL: "/",
-        errorCallbackURL: "/login",
+        errorCallbackURL: allowRegistration ? "/registro" : "/login",
+        requestSignUp: allowRegistration,
       });
     if (error) onError(getAuthErrorMessage(error));
   }

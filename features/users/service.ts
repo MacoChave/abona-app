@@ -3,7 +3,13 @@ import { MongoServerError } from "mongodb";
 import { Types, type ClientSession, type Mongoose, type QueryFilter } from "mongoose";
 import { recordUserEvent } from "@/features/audit/service";
 import type { Role, UserStatus } from "@/features/users/constants";
-import type { CreateUserData, ListUsersFilters, UpdateUserData } from "@/features/users/schemas";
+import type {
+  CreateDebtorData,
+  CreateUserData,
+  ListDebtorsFilters,
+  ListUsersFilters,
+  UpdateUserData,
+} from "@/features/users/schemas";
 import { AUTH_COLLECTIONS } from "@/lib/collections";
 import { connectDb, withTransaction } from "@/lib/db";
 import { toSearchRegex } from "@/lib/search";
@@ -17,6 +23,9 @@ export type UserErrorCode =
   | "SELF_DISABLE"
   | "SELF_DEMOTE"
   | "SELF_RESET"
+  | "SELF_DEBTOR"
+  | "DEBTOR_BLOCKED"
+  | "INVITATION_UNAVAILABLE"
   | "USER_DISABLED";
 
 const ERROR_MESSAGES: Record<UserErrorCode, string> = {
@@ -25,6 +34,9 @@ const ERROR_MESSAGES: Record<UserErrorCode, string> = {
   SELF_DISABLE: "No puedes desactivar tu propio usuario.",
   SELF_DEMOTE: "No puedes quitarte el rol de admin.",
   SELF_RESET: "No puedes restablecer tu propio acceso desde aquí.",
+  SELF_DEBTOR: "No puedes agregarte como tu propio deudor.",
+  DEBTOR_BLOCKED: "Ese usuario no se puede agregar. Habla con el administrador.",
+  INVITATION_UNAVAILABLE: "Solo puedes renovar invitaciones que creaste y nadie ha aceptado.",
   USER_DISABLED: "Activa el usuario antes de generar un enlace.",
 };
 
@@ -96,6 +108,12 @@ async function hasCredentials(userId: Types.ObjectId, session: ClientSession): P
   return count > 0;
 }
 
+function toEmailTakenError(error: unknown): unknown {
+  return error instanceof MongoServerError && error.code === 11000
+    ? new UserError("EMAIL_TAKEN")
+    : error;
+}
+
 export async function listUsers(filters: ListUsersFilters): Promise<UserPage> {
   await connectDb();
   const query: QueryFilter<UserRecord> = {};
@@ -105,23 +123,41 @@ export async function listUsers(filters: ListUsersFilters): Promise<UserPage> {
   }
   if (filters.rol) query.roles = filters.rol;
   if (filters.estado) query.status = filters.estado;
+  const { records, ...rest }: RecordPage = await findPage(query, filters.pagina);
+  return { ...rest, users: records.map(toListItem) };
+}
 
+interface RecordPage {
+  records: UserRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+}
+
+async function findPage(
+  query: QueryFilter<UserRecord>,
+  requestedPage: number,
+): Promise<RecordPage> {
   const total: number = await UserModel.countDocuments(query);
   const pageCount: number = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
-  const page: number = Math.min(filters.pagina, pageCount);
-  const users: UserRecord[] = await UserModel.find(query)
+  const page: number = Math.min(requestedPage, pageCount);
+  const records: UserRecord[] = await UserModel.find(query)
     .collation({ locale: "es", strength: 1 })
     .sort({ name: 1, _id: 1 })
     .skip((page - 1) * USERS_PAGE_SIZE)
     .limit(USERS_PAGE_SIZE)
     .lean<UserRecord[]>();
-  return { users: users.map(toListItem), total, page, pageCount };
+  return { records, total, page, pageCount };
 }
 
 export async function createUser(actorId: ActorId, data: CreateUserData): Promise<UserListItem> {
   try {
     return await withTransaction(async (session: ClientSession): Promise<UserListItem> => {
-      const user: UserDocument = new UserModel({ ...data, status: "invited" });
+      const user: UserDocument = new UserModel({
+        ...data,
+        status: "invited",
+        createdBy: actorId ?? undefined,
+      });
       await user.save({ session });
       await recordUserEvent(
         { actorId, action: "user.invited", userId: user.id, meta: { roles: data.roles } },
@@ -130,10 +166,7 @@ export async function createUser(actorId: ActorId, data: CreateUserData): Promis
       return toListItem(user);
     });
   } catch (error: unknown) {
-    if (error instanceof MongoServerError && error.code === 11000) {
-      throw new UserError("EMAIL_TAKEN");
-    }
-    throw error;
+    throw toEmailTakenError(error);
   }
 }
 
@@ -218,7 +251,7 @@ export async function findUserStatus(userId: string): Promise<UserStatus | undef
   return user?.status;
 }
 
-/** Pasa de invitado a activo; no hace nada si ya estaba activo. */
+/** Pasa de invitado a activo y anula sus enlaces; no hace nada si ya estaba activo. */
 export async function activateInvitedUser(userId: string): Promise<void> {
   await withTransaction(async (session: ClientSession): Promise<void> => {
     const user: UserDocument | null = await UserModel.findOneAndUpdate(
@@ -227,7 +260,141 @@ export async function activateInvitedUser(userId: string): Promise<void> {
       { session },
     );
     if (user) {
+      // Quien creó la invitación pudo guardar el enlace: ya no debe servirle.
+      await deleteAccessLinks(user._id, session);
       await recordUserEvent({ actorId: userId, action: "user.activated", userId }, session);
     }
+  });
+}
+
+export async function recordRegistration(userId: string): Promise<void> {
+  await withTransaction(
+    (session: ClientSession): Promise<void> =>
+      recordUserEvent({ actorId: userId, action: "user.registered", userId }, session),
+  );
+}
+
+/** Lo que un acreedor ve de un deudor. */
+export interface DebtorListItem {
+  id: string;
+  name: string;
+  email: string;
+  status: UserStatus;
+  /** Lo creó este acreedor y todavía no acepta: puede renovar su invitación. */
+  canInvite: boolean;
+}
+
+export interface DebtorPage {
+  debtors: DebtorListItem[];
+  total: number;
+  page: number;
+  pageCount: number;
+}
+
+export interface AddedDebtor {
+  user: UserListItem;
+  /** false si el correo ya tenía usuario: solo se agregó a la lista del acreedor. */
+  isNew: boolean;
+}
+
+function canInvite(creditorId: string, user: UserRecord): boolean {
+  return user.status === "invited" && user.createdBy?.toString() === creditorId;
+}
+
+export async function listDebtors(
+  creditorId: string,
+  filters: ListDebtorsFilters,
+): Promise<DebtorPage> {
+  await connectDb();
+  const query: QueryFilter<UserRecord> = { creditorIds: new Types.ObjectId(creditorId) };
+  if (filters.q) {
+    const regex: RegExp = toSearchRegex(filters.q);
+    query.$or = [{ name: regex }, { email: regex }];
+  }
+  const { records, ...rest }: RecordPage = await findPage(query, filters.pagina);
+  return {
+    ...rest,
+    debtors: records.map(
+      (user: UserRecord): DebtorListItem => ({
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        status: user.status,
+        canInvite: canInvite(creditorId, user),
+      }),
+    ),
+  };
+}
+
+/**
+ * Crea al deudor. Si el correo ya tiene usuario, lo agrega a la lista del acreedor sin
+ * cambiar sus datos y sin emitir un enlace, que le daría acceso a una cuenta ajena.
+ */
+export async function addDebtor(creditorId: string, data: CreateDebtorData): Promise<AddedDebtor> {
+  try {
+    return await withTransaction(async (session: ClientSession): Promise<AddedDebtor> => {
+      const creditor: Types.ObjectId = new Types.ObjectId(creditorId);
+      const existing: UserDocument | null = await UserModel.findOne({ email: data.email }).session(
+        session,
+      );
+      if (!existing) {
+        const user: UserDocument = new UserModel({
+          ...data,
+          roles: ["deudor"],
+          status: "invited",
+          createdBy: creditor,
+          creditorIds: [creditor],
+        });
+        await user.save({ session });
+        await recordUserEvent(
+          {
+            actorId: creditorId,
+            action: "user.invited",
+            userId: user.id,
+            meta: { roles: user.toObject().roles },
+          },
+          session,
+        );
+        return { user: toListItem(user), isNew: true };
+      }
+
+      if (existing.id === creditorId) throw new UserError("SELF_DEBTOR");
+      if (existing.status === "disabled") throw new UserError("DEBTOR_BLOCKED");
+      const isLinked: boolean = existing.creditorIds.some((id: Types.ObjectId): boolean =>
+        id.equals(creditor),
+      );
+      if (!isLinked) {
+        existing.creditorIds.push(creditor);
+        if (!existing.roles.includes("deudor")) existing.roles.push("deudor");
+        await existing.save({ session });
+        await recordUserEvent(
+          { actorId: creditorId, action: "user.debtor_added", userId: existing.id },
+          session,
+        );
+      }
+      return { user: toListItem(existing), isNew: false };
+    });
+  } catch (error: unknown) {
+    throw toEmailTakenError(error);
+  }
+}
+
+/** Anula la invitación anterior de un deudor propio que todavía no la acepta. */
+export async function prepareDebtorInvitation(
+  creditorId: string,
+  userId: string,
+): Promise<UserListItem> {
+  return withTransaction(async (session: ClientSession): Promise<UserListItem> => {
+    const user: UserDocument = await findUserOrThrow(userId, session);
+    if (!canInvite(creditorId, user)) throw new UserError("INVITATION_UNAVAILABLE");
+    await deleteAccessLinks(user._id, session);
+    // Escribir el documento hace que choque con una aceptación simultánea.
+    user.updatedAt = new Date();
+    await user.save({ session });
+    await recordUserEvent(
+      { actorId: creditorId, action: "user.access_link_created", userId: user.id },
+      session,
+    );
+    return toListItem(user);
   });
 }

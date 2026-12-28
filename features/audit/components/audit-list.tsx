@@ -1,4 +1,4 @@
-import { AUDIT_ACTION_LABELS } from "@/features/audit/constants";
+import { AUDIT_ACTION_LABELS, type AuditAction } from "@/features/audit/constants";
 import type { AuditEntry } from "@/features/audit/service";
 import { formatDateTime } from "@/lib/format";
 
@@ -7,6 +7,9 @@ const FIELD_LABELS: Record<string, string> = {
   phone: "teléfono",
   roles: "roles",
 };
+
+/** Acciones en las que la persona es a la vez autora y objeto. */
+const SELF_ACTIONS: readonly AuditAction[] = ["user.registered", "user.activated"];
 
 export function AuditList({ entries }: { entries: AuditEntry[] }): React.ReactElement {
   if (entries.length === 0) {
@@ -27,7 +30,7 @@ export function AuditList({ entries }: { entries: AuditEntry[] }): React.ReactEl
             <p className="break-words">
               <span className="font-medium">{entry.actorName}</span>{" "}
               {AUDIT_ACTION_LABELS[entry.action].toLowerCase()}
-              {entry.action === "user.activated" ? null : (
+              {SELF_ACTIONS.includes(entry.action) ? null : (
                 <>
                   {" "}
                   <span className="font-medium">

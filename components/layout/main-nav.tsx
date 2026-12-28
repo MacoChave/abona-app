@@ -3,7 +3,7 @@
 import { HistoryIcon, ReceiptTextIcon, UsersIcon, WalletIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { NavIcon, NavItem } from "@/lib/auth/permissions";
+import { currentNavHref, type NavIcon, type NavItem } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -15,7 +15,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
 
 /** Barra inferior en el teléfono, enlaces en el encabezado desde `md`. */
 export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
-  const pathname: string = usePathname();
+  const currentHref: string | undefined = currentNavHref(items, usePathname());
 
   return (
     <nav
@@ -25,7 +25,7 @@ export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
       <ul className="flex md:gap-1">
         {items.map((item: NavItem): React.ReactElement => {
           const Icon: LucideIcon = ICONS[item.icon];
-          const isCurrent: boolean = pathname.startsWith(item.href);
+          const isCurrent: boolean = item.href === currentHref;
           return (
             <li key={item.href} className="flex-1 md:flex-none">
               <Link

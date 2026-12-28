@@ -4,7 +4,7 @@ import { ROLES, USER_STATUSES } from "@/features/users/constants";
 export const PASSWORD_MIN_LENGTH: number = 10;
 export const PASSWORD_MAX_LENGTH: number = 128;
 
-const nameSchema = z
+export const nameSchema = z
   .string()
   .trim()
   .min(2, "Escribe el nombre")
@@ -41,6 +41,11 @@ export const createUserSchema = z.object({
 export type CreateUserInput = z.input<typeof createUserSchema>;
 export type CreateUserData = z.output<typeof createUserSchema>;
 
+/** Lo que un acreedor puede definir: el rol lo fija el servidor. */
+export const createDebtorSchema = createUserSchema.omit({ roles: true });
+export type CreateDebtorInput = z.input<typeof createDebtorSchema>;
+export type CreateDebtorData = z.output<typeof createDebtorSchema>;
+
 export const updateUserSchema = z.object({
   id: userIdSchema,
   name: nameSchema,
@@ -65,22 +70,33 @@ export const listUsersSchema = z.object({
 });
 export type ListUsersFilters = z.output<typeof listUsersSchema>;
 
+export const listDebtorsSchema = listUsersSchema.pick({ q: true, pagina: true });
+export type ListDebtorsFilters = z.output<typeof listDebtorsSchema>;
+
 export const signInSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Escribe tu contraseña"),
 });
 export type SignInInput = z.input<typeof signInSchema>;
 
-export const setPasswordSchema = z
-  .object({
-    password: z
-      .string()
-      .min(PASSWORD_MIN_LENGTH, `Usa al menos ${PASSWORD_MIN_LENGTH} caracteres`)
-      .max(PASSWORD_MAX_LENGTH, `Usa ${PASSWORD_MAX_LENGTH} caracteres como máximo`),
-    confirmation: z.string(),
-  })
-  .refine((data): boolean => data.password === data.confirmation, {
-    message: "Las contraseñas no coinciden",
-    path: ["confirmation"],
-  });
+const newPasswordShape = {
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `Usa al menos ${PASSWORD_MIN_LENGTH} caracteres`)
+    .max(PASSWORD_MAX_LENGTH, `Usa ${PASSWORD_MAX_LENGTH} caracteres como máximo`),
+  confirmation: z.string(),
+};
+
+function passwordsMatch(data: { password: string; confirmation: string }): boolean {
+  return data.password === data.confirmation;
+}
+
+const mismatch = { message: "Las contraseñas no coinciden", path: ["confirmation"] };
+
+export const registerSchema = z
+  .object({ name: nameSchema, email: emailSchema, ...newPasswordShape })
+  .refine(passwordsMatch, mismatch);
+export type RegisterInput = z.input<typeof registerSchema>;
+
+export const setPasswordSchema = z.object(newPasswordShape).refine(passwordsMatch, mismatch);
 export type SetPasswordInput = z.input<typeof setPasswordSchema>;

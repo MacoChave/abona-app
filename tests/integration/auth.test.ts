@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listAuditEntries, type AuditEntry } from "@/features/audit/service";
 import {
   createUser,
   findUserStatus,
@@ -139,18 +140,54 @@ describe("usuario desactivado", (): void => {
   });
 });
 
-describe("superficie pública", (): void => {
-  it("no permite registrarse", async (): Promise<void> => {
-    const response: Response = await post("/sign-up/email", {
-      name: "Intruso",
-      email: "intruso@abona.gt",
+describe("registro", (): void => {
+  function register(change: object = {}): Promise<Response> {
+    return post("/sign-up/email", {
+      name: "Carlos Pérez",
+      email: "Carlos@Abona.gt",
       password: PASSWORD,
-      roles: ["admin"],
+      ...change,
     });
-    expect(response.status).toBeGreaterThanOrEqual(400);
+  }
+
+  it("crea un acreedor activo, con sesión y bitácora", async (): Promise<void> => {
+    const response: Response = await register();
+    expect(response.status).toBe(200);
+    const current: Awaited<ReturnType<Auth["api"]["getSession"]>> = await auth.api.getSession({
+      headers: new Headers({ cookie: cookiesOf(response) }),
+    });
+    expect(current?.user).toMatchObject({
+      email: "carlos@abona.gt",
+      roles: ["acreedor"],
+      status: "active",
+    });
+    const { entries }: { entries: AuditEntry[] } = await listAuditEntries(1);
+    expect(entries[0]).toMatchObject({ action: "user.registered", actorName: "Carlos Pérez" });
+  });
+
+  it("ignora el rol y el estado que envíe el navegador", async (): Promise<void> => {
+    await register({ roles: ["admin"], status: "invited", creditorIds: [ACTOR_ID] });
+    const saved: object | null = await mongoose.connection
+      .collection("users")
+      .findOne({ email: "carlos@abona.gt" });
+    expect(saved).toMatchObject({ roles: ["acreedor"], status: "active" });
+    expect(saved).not.toHaveProperty("creditorIds");
+  });
+
+  it("rechaza nombres vacíos y contraseñas cortas en el servidor", async (): Promise<void> => {
+    expect((await register({ name: " " })).status).toBe(400);
+    expect((await register({ password: "corta" })).status).toBe(400);
     expect(await mongoose.connection.collection("users").countDocuments()).toBe(1);
   });
 
+  it("no se apropia del correo de una persona invitada", async (): Promise<void> => {
+    const response: Response = await register({ email: ana.email });
+    expect(response.status).toBe(422);
+    expect(await findUserStatus(ana.id)).toBe("invited");
+  });
+});
+
+describe("superficie pública", (): void => {
   it("no permite cambiarse el rol desde la API de autenticación", async (): Promise<void> => {
     await acceptInvitation();
     const cookie: string = cookiesOf(await signIn());
@@ -182,11 +219,15 @@ describe("acceso con Google", (): void => {
   });
 
   /** Recorre el flujo real; solo se simula la respuesta de Google. */
-  async function signInWithGoogle(email: string, emailVerified: boolean = true): Promise<Response> {
+  async function signInWithGoogle(
+    email: string,
+    { emailVerified = true, requestSignUp = false }: { emailVerified?: boolean; requestSignUp?: boolean } = {},
+  ): Promise<Response> {
     const start: Response = await post("/sign-in/social", {
       provider: "google",
       callbackURL: "/",
       errorCallbackURL: "/login",
+      requestSignUp,
     });
     const { url }: { url: string } = await start.json();
     const state: string = new URL(url).searchParams.get("state")!;
@@ -225,14 +266,35 @@ describe("acceso con Google", (): void => {
     expect(await findUserStatus(ana.id)).toBe("active");
   });
 
-  it("rechaza un correo sin invitación", async (): Promise<void> => {
+  it("desde el acceso, rechaza un correo sin cuenta", async (): Promise<void> => {
     const response: Response = await signInWithGoogle("otra@abona.gt");
     expect(response.headers.get("location")).toContain("/login?error=signup_disabled");
     expect(await mongoose.connection.collection("users").countDocuments()).toBe(1);
   });
 
+  it("desde el registro, crea un acreedor", async (): Promise<void> => {
+    const response: Response = await signInWithGoogle("otra@abona.gt", { requestSignUp: true });
+    expect(response.headers.get("location")).toBe("/");
+    expect(
+      await mongoose.connection.collection("users").findOne({ email: "otra@abona.gt" }),
+    ).toMatchObject({ roles: ["acreedor"], status: "active", emailVerified: true });
+  });
+
+  it("anula el enlace de invitación al activarse", async (): Promise<void> => {
+    const token: string = await newToken(ana);
+    await signInWithGoogle("ana@abona.gt");
+    expect(await findAccessLinkOwner(token)).toBeNull();
+  });
+
+  it("no se une a una cuenta con contraseña y correo sin verificar", async (): Promise<void> => {
+    await acceptInvitation();
+    const response: Response = await signInWithGoogle("ana@abona.gt");
+    expect(cookiesOf(response)).not.toContain("session_token");
+    expect(response.headers.get("location")).toContain("/login?error=PASSWORD_ACCOUNT_EXISTS");
+  });
+
   it("rechaza un correo que Google no verificó", async (): Promise<void> => {
-    const response: Response = await signInWithGoogle("ana@abona.gt", false);
+    const response: Response = await signInWithGoogle("ana@abona.gt", { emailVerified: false });
     expect(response.headers.get("location")).toContain("/login?error=");
     expect(await findUserStatus(ana.id)).toBe("invited");
   });

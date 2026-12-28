@@ -1,7 +1,5 @@
-import { ArrowLeftIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { BackLink } from "@/components/layout/back-link";
 import { CreateUserPanel } from "@/features/users/components/create-user-panel";
 import { requireRole } from "@/lib/auth/session";
 
@@ -12,12 +10,7 @@ export default async function NewUserPage(): Promise<React.ReactElement> {
 
   return (
     <div className="mx-auto max-w-md space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-3">
-        <Link href="/admin/usuarios">
-          <ArrowLeftIcon />
-          Usuarios
-        </Link>
-      </Button>
+      <BackLink href="/admin/usuarios" label="Usuarios" />
       <CreateUserPanel />
     </div>
   );

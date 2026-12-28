@@ -12,6 +12,10 @@ export interface UserRecord {
   phone?: string | null;
   roles: Role[];
   status: UserStatus;
+  /** Quien lo creó. Vacío si se registró por su cuenta o vino de la línea de comandos. */
+  createdBy?: Types.ObjectId;
+  /** Acreedores que lo tienen como deudor. */
+  creditorIds: Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,6 +31,8 @@ const userSchema: Schema<UserRecord> = new Schema<UserRecord>(
     phone: { type: String },
     roles: { type: [{ type: String, enum: ROLES }], required: true },
     status: { type: String, enum: USER_STATUSES, required: true, default: "invited" },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+    creditorIds: { type: [{ type: Schema.Types.ObjectId, ref: "User" }], default: [], index: true },
   },
   { timestamps: true, versionKey: false, collection: AUTH_COLLECTIONS.users },
 );

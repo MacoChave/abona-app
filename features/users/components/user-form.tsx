@@ -37,6 +37,8 @@ interface UserFormProps<T> {
   /** Sin usuario, el formulario crea uno nuevo con el rol por defecto. */
   user?: UserListItem;
   submitLabel: string;
+  /** Un acreedor no elige roles: siempre crea deudores. */
+  hasRoles?: boolean;
   /** Valida en el navegador con el mismo esquema que usa el servidor. */
   validate: (values: UserFormValues) => FieldErrors | null;
   save: (values: UserFormValues) => Promise<ActionResult<T>>;
@@ -60,6 +62,7 @@ function readValues(form: HTMLFormElement): UserFormValues {
 export function UserForm<T>({
   user,
   submitLabel,
+  hasRoles = true,
   validate,
   save,
   onSaved,
@@ -132,6 +135,7 @@ export function UserForm<T>({
           />
           <FieldError>{fieldErrors.phone?.[0]}</FieldError>
         </Field>
+        {hasRoles ? (
         <FieldSet className="gap-3">
           <FieldLegend variant="label" className="mb-3">
             Roles
@@ -152,6 +156,7 @@ export function UserForm<T>({
           ))}
           <FieldError>{fieldErrors.roles?.[0]}</FieldError>
         </FieldSet>
+        ) : null}
       </FieldGroup>
       <DialogFooter>
         <Button type="submit" disabled={isPending}>

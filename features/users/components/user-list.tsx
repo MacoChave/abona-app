@@ -36,8 +36,9 @@ import {
   type UserAccessLink,
 } from "@/features/users/actions";
 import { AccessLinkPanel } from "@/features/users/components/access-link-panel";
+import { StatusLabel } from "@/features/users/components/status-label";
 import { UserForm, type UserFormValues } from "@/features/users/components/user-form";
-import { ROLE_LABELS, STATUS_LABELS, type Role, type UserStatus } from "@/features/users/constants";
+import { ROLE_LABELS, type Role } from "@/features/users/constants";
 import { updateUserSchema, type UpdateUserData } from "@/features/users/schemas";
 import type { UserListItem } from "@/features/users/service";
 import { toFieldErrors, type ActionResult, type FieldErrors } from "@/lib/action-result";
@@ -54,12 +55,6 @@ interface UserListProps {
   users: UserListItem[];
   currentUserId: string;
 }
-
-const STATUS_DOTS: Record<UserStatus, string> = {
-  invited: "bg-amber-500",
-  active: "bg-primary",
-  disabled: "bg-muted-foreground",
-};
 
 export function UserList({ users, currentUserId }: UserListProps): React.ReactElement {
   const [dialog, setDialog]: [OpenDialog | null, (value: OpenDialog | null) => void] =
@@ -234,21 +229,6 @@ function UserRow({ user, isCurrentUser, onSelect, onEnable }: UserRowProps): Rea
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
-  );
-}
-
-function StatusLabel({
-  status,
-  className,
-}: {
-  status: UserStatus;
-  className?: string;
-}): React.ReactElement {
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 text-sm", className)}>
-      <span className={cn("size-2 rounded-full", STATUS_DOTS[status])} aria-hidden="true" />
-      {STATUS_LABELS[status]}
-    </span>
   );
 }
 

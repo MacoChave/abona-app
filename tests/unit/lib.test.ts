@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
-import { homePathFor, navItemsFor, type NavItem } from "@/lib/auth/permissions";
+import { currentNavHref, homePathFor, navItemsFor, type NavItem } from "@/lib/auth/permissions";
 import { formatDateTime } from "@/lib/format";
 import { toSearchRegex } from "@/lib/search";
 
@@ -21,7 +21,14 @@ describe("permisos de navegación", (): void => {
     const hrefs: string[] = navItemsFor(["deudor", "acreedor"]).map(
       (item: NavItem): string => item.href,
     );
-    expect(hrefs).toEqual(["/acreedor", "/deudor"]);
+    expect(hrefs).toEqual(["/acreedor", "/acreedor/deudores", "/deudor"]);
+  });
+
+  it("marca solo la sección más específica", (): void => {
+    const items: NavItem[] = navItemsFor(["acreedor"]);
+    expect(currentNavHref(items, "/acreedor")).toBe("/acreedor");
+    expect(currentNavHref(items, "/acreedor/deudores/nuevo")).toBe("/acreedor/deudores");
+    expect(currentNavHref(items, "/acreedores")).toBeUndefined();
   });
 
   it("elige el inicio según el rol", (): void => {
@@ -40,7 +47,7 @@ describe("formatDateTime", (): void => {
 describe("getAuthErrorMessage", (): void => {
   it("no muestra códigos desconocidos", (): void => {
     expect(getAuthErrorMessage({ code: "<script>" })).toBe(
-      "No se pudo iniciar sesión. Vuelve a intentarlo.",
+      "No se pudo completar. Vuelve a intentarlo.",
     );
     expect(getAuthErrorMessage({ status: 429 })).toContain("Demasiados intentos");
   });
