@@ -10,7 +10,7 @@ import {
   MAX_INSTALLMENTS,
   type Frequency,
 } from "@/features/accounts/constants";
-import { buildInstallments, type PlannedInstallment } from "@/features/accounts/rules";
+import { buildInstallments, nextFortnight, type PlannedInstallment } from "@/features/accounts/rules";
 import type { FieldErrors } from "@/lib/action-result";
 import { addMonths, dateInPeriod, dateParts, formatDate, isIsoDate, periodOf, type IsoDate } from "@/lib/dates";
 import { formatMoney, parseHundredths } from "@/lib/money";
@@ -37,6 +37,19 @@ export function defaultPlan(today: IsoDate): PlanValue {
 
 export function defaultLoan(today: IsoDate): LoanValue {
   return { ...defaultPlan(today), principal: "", disbursedAt: today };
+}
+
+/** Quincenal se cobra el 15 y el 30: propone la fecha que sigue, que se puede cambiar. */
+export function withFrequency<T extends PlanValue>(plan: T, frequency: Frequency): T {
+  const { firstDueDate }: PlanValue = plan;
+  return {
+    ...plan,
+    frequency,
+    firstDueDate:
+      frequency === "biweekly" && isIsoDate(firstDueDate)
+        ? nextFortnight(firstDueDate)
+        : firstDueDate,
+  };
 }
 
 /** "3 cuotas: 1 de Q333.34 y 2 de Q333.33. Última: 15 mar 2027". */
@@ -99,7 +112,7 @@ export function PlanFields<T extends PlanValue>({
               id={id}
               value={value.frequency}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>): void =>
-                onChange({ ...value, frequency: event.target.value as Frequency })
+                onChange(withFrequency(value, event.target.value as Frequency))
               }
             >
               {FREQUENCIES.map((frequency: Frequency): React.ReactElement => (
@@ -116,7 +129,7 @@ export function PlanFields<T extends PlanValue>({
         type="date"
         value={value.firstDueDate}
         error={errorFor("firstDueDate")}
-        hint={value.frequency === "biweekly" ? "Quincenal: dos cuotas al mes, por ejemplo el 15 y el 30." : undefined}
+        hint={value.frequency === "biweekly" ? "Quincenal: una cuota el 15 y otra el 30." : undefined}
         onValueChange={(firstDueDate: string): void => onChange({ ...value, firstDueDate })}
       />
       <p aria-live="polite" className="text-sm font-medium empty:hidden">

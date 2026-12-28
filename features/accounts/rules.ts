@@ -90,6 +90,13 @@ function biweeklyDate(first: DateParts, index: number): IsoDate {
   return clampedDate(first.year, first.month + Math.floor(step / 2), step % 2 === 0 ? early : late);
 }
 
+/** El siguiente 15 o 30, o la misma fecha si ya lo es. En febrero, el último día. */
+export function nextFortnight(date: IsoDate): IsoDate {
+  const { year, month, day }: DateParts = dateParts(date);
+  if (day <= 15) return clampedDate(year, month, 15);
+  return day <= 30 ? clampedDate(year, month, 30) : clampedDate(year, month + 1, 15);
+}
+
 export function installmentDates(
   firstDueDate: IsoDate,
   frequency: Frequency,

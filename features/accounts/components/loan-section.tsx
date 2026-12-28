@@ -14,6 +14,7 @@ import {
   defaultPlan,
   LoanFields,
   PlanFields,
+  withFrequency,
   type LoanValue,
   type PlanValue,
 } from "@/features/accounts/components/loan-fields";
@@ -256,10 +257,9 @@ function ChangePlanForm({
   today,
   onSaved,
 }: ChangePlanFormProps): React.ReactElement {
-  const [plan, setPlan]: [PlanValue, (value: PlanValue) => void] = useState<PlanValue>({
-    ...defaultPlan(today),
-    frequency: loan.frequency,
-  });
+  const [plan, setPlan]: [PlanValue, (value: PlanValue) => void] = useState<PlanValue>(
+    withFrequency(defaultPlan(today), loan.frequency),
+  );
   const { isPending, message, errors, submit }: Submit<ChangePlanInput> = useSubmit(
     changePlanSchema,
     changePlanAction,

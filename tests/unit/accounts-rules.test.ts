@@ -7,6 +7,7 @@ import {
   firstOpenPeriod,
   installmentDates,
   installmentStatus,
+  nextFortnight,
   splitByPercent,
   splitEvenly,
   splitExpense,
@@ -97,6 +98,14 @@ describe("cuotas", (): void => {
       "2027-01-31", "2027-02-15", "2027-02-28", "2027-03-15",
     ]);
     expect(installmentDates("2027-01-01", "biweekly", 3)).toEqual(["2027-01-01", "2027-01-16", "2027-02-01"]);
+  });
+});
+
+describe("nextFortnight", (): void => {
+  it("lleva al 15 o al 30 más cercano hacia adelante", (): void => {
+    expect(
+      ["2027-01-01", "2027-01-15", "2027-01-28", "2027-01-31", "2026-12-31", "2027-02-20"].map(nextFortnight),
+    ).toEqual(["2027-01-15", "2027-01-15", "2027-01-30", "2027-02-15", "2027-01-15", "2027-02-28"]);
   });
 });
 
