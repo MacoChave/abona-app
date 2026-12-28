@@ -30,6 +30,9 @@ services:
     build:
       context: .
       target: runner
+      args:
+        # Permite abrir la aplicación por un túnel, como el de VS Code.
+        SERVER_ACTIONS_ALLOWED_ORIGINS: localhost:${APP_PORT:-3000}
     env_file:
       - path: .env
         required: false

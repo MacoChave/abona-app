@@ -10,6 +10,8 @@ COPY . .
 CMD ["npm", "run", "check"]
 
 FROM dev AS builder
+# La configuración de Next.js se fija al compilar.
+ARG SERVER_ACTIONS_ALLOWED_ORIGINS=""
 RUN npm run build
 
 FROM node:24-alpine AS runner

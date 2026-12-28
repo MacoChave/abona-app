@@ -28,6 +28,8 @@ PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 1
 
 4. Abre el enlace. La aplicación queda en http://localhost:3000.
 
+También se puede abrir por un túnel, como el de VS Code: `compose.yaml` agrega `localhost:3000` a los orígenes que aceptan las Server Actions. Los enlaces de invitación usan siempre `BETTER_AUTH_URL`.
+
 Si los puertos están ocupados, define `APP_PORT` o `MONGO_PORT` en `.env`. Si cambias `APP_PORT`, cambia también `BETTER_AUTH_URL`.
 
 Si un admin pierde su acceso, repite el paso 3 con el mismo usuario: genera otro enlace.
