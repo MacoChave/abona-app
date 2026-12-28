@@ -14,6 +14,7 @@ import { fromIsoDate, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { toSearchRegex } from "@/lib/search";
 import { ChargeModel, type ChargeRecord } from "@/models/charge";
+import { DepositModel } from "@/models/deposit";
 import { ParticipantModel, type ParticipantRecord } from "@/models/participant";
 import { SharedAccountModel, type SharedAccountRecord } from "@/models/shared-account";
 import { UserModel, type UserRecord } from "@/models/user";
@@ -44,22 +45,25 @@ export interface AccountPage {
 
 interface ChargeTotals {
   _id: Types.ObjectId;
-  accountId: Types.ObjectId;
   charged: number;
   due: number;
 }
 
 /** Saldo por deudor. Lo abonado cubre primero lo más antiguo, es decir, lo vencido. */
-async function participantBalances(
+export async function participantBalances(
   accountIds: readonly Types.ObjectId[],
 ): Promise<Map<string, Balance & { accountId: string }>> {
   const startOfToday: Date = fromIsoDate(toIsoDate(new Date()));
+  const participants: Pick<ParticipantRecord, "_id" | "accountId">[] = await ParticipantModel.find({
+    accountId: { $in: accountIds },
+  })
+    .select("accountId")
+    .lean<Pick<ParticipantRecord, "_id" | "accountId">[]>();
   const totals: ChargeTotals[] = await ChargeModel.aggregate<ChargeTotals>([
     { $match: { accountId: { $in: accountIds }, voided: false } },
     {
       $group: {
         _id: "$participantId",
-        accountId: { $first: "$accountId" },
         charged: { $sum: "$amount" },
         due: {
           $sum: {
@@ -74,12 +78,23 @@ async function participantBalances(
     },
   ]);
   const paid: Map<string, number> = await approvedTotals(
-    totals.map(({ _id }: ChargeTotals): Types.ObjectId => _id),
+    participants.map(({ _id }: Pick<ParticipantRecord, "_id">): Types.ObjectId => _id),
   );
+  const charges: Map<string, ChargeTotals> = new Map(
+    totals.map((item: ChargeTotals): [string, ChargeTotals] => [item._id.toString(), item]),
+  );
+  // Parte de los deudores y no de los cargos: alguien puede abonar antes del primer cargo.
   return new Map(
-    totals.map(
-      ({ _id, accountId, charged, due }: ChargeTotals): [string, Balance & { accountId: string }] => {
+    participants.map(
+      ({
+        _id,
+        accountId,
+      }: Pick<ParticipantRecord, "_id" | "accountId">): [string, Balance & { accountId: string }] => {
         const id: string = _id.toString();
+        const { charged, due }: Pick<ChargeTotals, "charged" | "due"> = charges.get(id) ?? {
+          charged: 0,
+          due: 0,
+        };
         const paidTotal: number = paid.get(id) ?? 0;
         return [
           id,
@@ -210,6 +225,8 @@ export interface AccountDetail extends Balance {
   monthly: MonthlyView | null;
   /** Con movimientos solo se puede archivar. */
   hasMovements: boolean;
+  driveFolderUrl: string | null;
+  driveFolderMissing: boolean;
   participants: ParticipantView[];
   /** Cargos de un gasto, del más reciente al más antiguo. En préstamos va vacío. */
   chargeGroups: ChargeGroupView[];
@@ -279,10 +296,11 @@ export async function getAccountDetail(
   }).lean<SharedAccountRecord>();
   if (!account) return null;
 
-  const [participants, charges, balances]: [
+  const [participants, charges, balances, anyDeposit]: [
     ParticipantRecord[],
     ChargeRecord[],
     Map<string, Balance & { accountId: string }>,
+    object | null,
   ] = await Promise.all([
     ParticipantModel.find({ accountId: account._id })
       .sort({ position: 1 })
@@ -292,6 +310,7 @@ export async function getAccountDetail(
       .sort({ groupId: -1, _id: 1 })
       .lean<ChargeRecord[]>(),
     participantBalances([account._id]),
+    DepositModel.exists({ accountId: account._id }),
   ]);
   const ids: Types.ObjectId[] = participants.map(({ _id }: ParticipantRecord): Types.ObjectId => _id);
   const [paid, users]: [Map<string, number>, UserRecord[]] = await Promise.all([
@@ -308,10 +327,7 @@ export async function getAccountDetail(
 
   const views: ParticipantView[] = participants.map((item: ParticipantRecord): ParticipantView => {
     const id: string = item._id.toString();
-    const { balance, overdue }: Balance = balances.get(id) ?? {
-      balance: 0 - (paid.get(id) ?? 0),
-      overdue: 0,
-    };
+    const { balance, overdue }: Balance = balances.get(id) ?? { balance: 0, overdue: 0 };
     return {
       id,
       userId: item.userId?.toString() ?? null,
@@ -352,7 +368,9 @@ export async function getAccountDetail(
             nextPeriod: account.billing.nextPeriod,
           }
         : null,
-    hasMovements: charges.length > 0,
+    hasMovements: charges.length > 0 || anyDeposit !== null,
+    driveFolderUrl: account.driveFolderUrl ?? null,
+    driveFolderMissing: account.driveFolderMissing ?? false,
     ...totalOwed(views),
     // Quien salió solo se muestra si todavía tiene saldo.
     participants: views.filter(

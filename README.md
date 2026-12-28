@@ -2,7 +2,7 @@
 
 PWA para llevar gastos compartidos y préstamos a cuotas sin interés. Next.js 16, TypeScript, MongoDB, Better Auth y shadcn/ui.
 
-**Estado:** fase 2 de 5. Incluye registro, acceso con usuario y contraseña, roles, gestión de usuarios, bitácora y cuentas en común con sus cargos y cuotas.
+**Estado:** fase 3 de 5. Incluye registro, acceso con usuario y contraseña, roles, gestión de usuarios, bitácora, cuentas en común con sus cargos y cuotas, y depósitos con comprobante en Google Drive.
 
 | Quién | Puede crear |
 | --- | --- |
@@ -44,6 +44,20 @@ docker compose run --rm --build cli npm run charges:generate
 
 Se puede repetir sin duplicar cargos, y recupera los meses que se hayan saltado.
 
+## Google Drive
+
+Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guardan ahí, en una carpeta por cuenta. La aplicación usa el permiso `drive.file`: solo ve lo que ella crea o la carpeta que la persona elige.
+
+1. En Google Cloud, activa **Google Drive API** y **Google Picker API**.
+2. Publica la pantalla de consentimiento en producción con el permiso `drive.file`. En modo de prueba la conexión vence a los 7 días.
+3. Crea un cliente de OAuth de tipo aplicación web con la URI de redirección `{BETTER_AUTH_URL}/api/drive/callback`.
+4. Opcional: crea una clave de API para Google Picker. Si la limitas por sitio web, incluye `https://docs.google.com/*`.
+5. Completa en `.env` los valores de Google, `TOKEN_ENCRYPTION_KEY` y `LINK_SIGNING_SECRET`.
+
+Google regresa siempre a `BETTER_AUTH_URL`, así que en local la conexión se hace desde http://localhost:3000 y no desde un túnel. Después de conectar, los depósitos funcionan también por el túnel.
+
+Sin estos valores la aplicación funciona igual, pero los depósitos se registran sin comprobante.
+
 ## Pruebas
 
 ```bash
@@ -51,6 +65,12 @@ docker compose run --rm --build test
 ```
 
 Corre lint, tipos y Vitest contra `mongo-test`, un MongoDB aparte con los datos en memoria. No usa la base de la aplicación. Al terminar, `docker compose stop mongo-test` lo detiene.
+
+El flujo de depósitos se prueba en un navegador contra la aplicación compilada, con un Google simulado:
+
+```bash
+docker compose run --rm --build e2e
+```
 
 ## Desarrollo sin contenedor para la aplicación
 
@@ -73,4 +93,4 @@ Cada persona entra con **usuario y contraseña**. El correo y el teléfono son o
 | `lib/` | Autenticación, base de datos y utilidades |
 | `models/` | Esquemas de Mongoose |
 | `components/ui/` | Componentes de shadcn/ui |
-| `tests/` | Pruebas unitarias y de integración |
+| `tests/` | Pruebas unitarias, de integración y de navegador (`e2e/`) |

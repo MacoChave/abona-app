@@ -32,7 +32,7 @@ const eslintConfig = defineConfig([
   },
   {
     // Aquí el tipo se deriva del valor (z.infer, `as const`); anotarlo lo perdería.
-    files: ["**/schemas.ts", "**/constants.ts", "features/accounts/errors.ts", "lib/collections.ts", "lib/env.ts"],
+    files: ["**/schemas.ts", "**/constants.ts", "features/*/errors.ts", "lib/drive/errors.ts", "lib/collections.ts", "lib/env.ts", "lib/secret-box.ts"],
     rules: { "@typescript-eslint/typedef": "off" },
   },
 ]);

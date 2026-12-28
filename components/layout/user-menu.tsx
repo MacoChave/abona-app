@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOutIcon, UserRoundIcon } from "lucide-react";
+import { HardDriveIcon, LogOutIcon, UserRoundIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -17,9 +18,11 @@ import { authClient } from "@/lib/auth/client";
 interface UserMenuProps {
   name: string;
   username: string;
+  /** Solo el acreedor conecta su Google Drive. */
+  showDrive: boolean;
 }
 
-export function UserMenu({ name, username }: UserMenuProps): React.ReactElement {
+export function UserMenu({ name, username, showDrive }: UserMenuProps): React.ReactElement {
   const router: ReturnType<typeof useRouter> = useRouter();
 
   async function handleSignOut(): Promise<void> {
@@ -45,6 +48,14 @@ export function UserMenu({ name, username }: UserMenuProps): React.ReactElement 
           <span className="block truncate font-normal text-muted-foreground">@{username}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {showDrive ? (
+          <DropdownMenuItem asChild>
+            <Link href="/acreedor/drive">
+              <HardDriveIcon />
+              Google Drive
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={(): void => void handleSignOut()}>
           <LogOutIcon />
           Cerrar sesión

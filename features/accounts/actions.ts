@@ -13,6 +13,7 @@ import {
   type AccountIdInput,
   type AddLoanInput,
   type ChangePlanInput,
+  type CreateAccountData,
   type CreateAccountInput,
   type CreateChargeInput,
   type ParticipantIdInput,
@@ -33,13 +34,30 @@ import {
   updateSharing,
   voidCharge,
 } from "@/features/accounts/service";
+import { createAccountFolder, getDriveConnection } from "@/features/drive/service";
 import type { ActionResult } from "@/lib/action-result";
 import { runAction } from "@/lib/run-action";
 
 export async function createAccountAction(
   input: CreateAccountInput,
 ): Promise<ActionResult<{ id: string }>> {
-  return runAction("acreedor", createAccountSchema, input, createAccount);
+  return runAction("acreedor", createAccountSchema, input, createAccountWithFolder);
+}
+
+/** Si Drive falla la cuenta queda creada, y la carpeta se crea con el primer comprobante. */
+async function createAccountWithFolder(
+  creditorId: string,
+  data: CreateAccountData,
+): Promise<{ id: string }> {
+  const account: { id: string } = await createAccount(creditorId, data);
+  try {
+    if ((await getDriveConnection(creditorId)).status === "connected") {
+      await createAccountFolder(creditorId, account.id);
+    }
+  } catch (error: unknown) {
+    console.error("La cuenta quedó sin carpeta de Drive", error);
+  }
+  return account;
 }
 
 export async function updateAccountAction(input: UpdateAccountInput): Promise<ActionResult<void>> {

@@ -1,6 +1,14 @@
 "use client";
 
-import { HistoryIcon, ReceiptTextIcon, UsersIcon, WalletIcon, type LucideIcon } from "lucide-react";
+import {
+  HistoryIcon,
+  InboxIcon,
+  ReceiptTextIcon,
+  UploadIcon,
+  UsersIcon,
+  WalletIcon,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { currentNavHref, type NavIcon, type NavItem } from "@/lib/auth/permissions";
@@ -11,6 +19,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   history: HistoryIcon,
   wallet: WalletIcon,
   receipt: ReceiptTextIcon,
+  inbox: InboxIcon,
+  upload: UploadIcon,
 };
 
 /** Barra inferior en el teléfono, enlaces en el encabezado desde `md`. */

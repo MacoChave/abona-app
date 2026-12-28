@@ -18,11 +18,30 @@ export interface UserRecord {
   createdBy?: Types.ObjectId;
   /** Acreedores que lo tienen como deudor. */
   creditorIds: Types.ObjectId[];
+  /** Solo se lee al pedirlo con `select("+drive")`. */
+  drive?: DriveLink;
   createdAt: Date;
   updatedAt: Date;
 }
 
+/** Google Drive del acreedor. */
+export interface DriveLink {
+  email: string;
+  /** Cifrado con TOKEN_ENCRYPTION_KEY. */
+  refreshTokenEnc: string;
+  status: "connected" | "revoked";
+}
+
 export type UserDocument = HydratedDocument<UserRecord>;
+
+const driveSchema: Schema<DriveLink> = new Schema<DriveLink>(
+  {
+    email: { type: String, required: true },
+    refreshTokenEnc: { type: String, required: true },
+    status: { type: String, enum: ["connected", "revoked"], required: true },
+  },
+  { _id: false },
+);
 
 const userSchema: Schema<UserRecord> = new Schema<UserRecord>(
   {
@@ -36,6 +55,7 @@ const userSchema: Schema<UserRecord> = new Schema<UserRecord>(
     status: { type: String, enum: USER_STATUSES, required: true, default: "invited" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     creditorIds: { type: [{ type: Schema.Types.ObjectId, ref: "User" }], default: [], index: true },
+    drive: { type: driveSchema, select: false },
   },
   { timestamps: true, versionKey: false, collection: AUTH_COLLECTIONS.users },
 );

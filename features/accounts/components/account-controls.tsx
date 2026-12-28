@@ -65,7 +65,7 @@ export function AccountControls({ account }: { account: AccountDetail }): React.
         <ConfirmAction
           trigger={<Button variant="ghost">Eliminar</Button>}
           title="¿Eliminar esta cuenta?"
-          description="Todavía no tiene cargos. No se puede deshacer."
+          description="Todavía no tiene cargos ni depósitos. No se puede deshacer."
           actionLabel="Eliminar"
           action={(): Promise<ActionResult<void>> => deleteAccountAction({ accountId })}
           successMessage="Cuenta eliminada"

@@ -33,5 +33,15 @@ export const ACCOUNT_AUDIT_ACTIONS = [
   "account.plan_changed",
   "account.charge_created",
   "account.charge_voided",
+  "account.folder_changed",
 ] as const;
 export type AccountAuditAction = (typeof ACCOUNT_AUDIT_ACTIONS)[number];
+
+/** Depósitos. Tampoco se muestran al admin. */
+export const DEPOSIT_AUDIT_ACTIONS = [
+  "deposit.created",
+  "deposit.approved",
+  "deposit.rejected",
+  "deposit.voided",
+] as const;
+export type DepositAuditAction = (typeof DEPOSIT_AUDIT_ACTIONS)[number];

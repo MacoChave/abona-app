@@ -28,6 +28,11 @@ interface AccountBase {
   description?: string;
   currency: "GTQ";
   status: AccountStatus;
+  /** Carpeta de comprobantes en el Drive del acreedor. */
+  driveFolderId?: string;
+  driveFolderUrl?: string;
+  /** La carpeta se borró o la aplicación perdió el acceso. */
+  driveFolderMissing?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +71,9 @@ const sharedAccountSchema: Schema<SharedAccountRecord> = new Schema<SharedAccoun
     description: { type: String, trim: true },
     currency: { type: String, enum: ["GTQ"], required: true, default: "GTQ" },
     status: { type: String, enum: ACCOUNT_STATUSES, required: true, default: "active" },
+    driveFolderId: { type: String },
+    driveFolderUrl: { type: String },
+    driveFolderMissing: { type: Boolean },
     type: { type: String, enum: ACCOUNT_TYPES, required: true },
     billing: { type: billingSchema },
     split: { type: String, enum: SPLIT_TYPES },

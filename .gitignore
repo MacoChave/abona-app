@@ -76,6 +76,10 @@ web_modules/
 
 # Next.js build output
 .next
+
+# Playwright
+test-results/
+playwright-report/
 out
 
 # Nuxt.js build / generate output

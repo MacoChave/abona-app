@@ -4,7 +4,9 @@ import { AUTH_COLLECTIONS } from "@/lib/collections";
 import { getEnv } from "@/lib/env";
 import { AuditLogModel } from "@/models/audit-log";
 import { ChargeModel } from "@/models/charge";
+import { DepositModel } from "@/models/deposit";
 import { ParticipantModel } from "@/models/participant";
+import { RateWindowModel } from "@/models/rate-window";
 import { SharedAccountModel } from "@/models/shared-account";
 import { UserModel } from "@/models/user";
 
@@ -21,6 +23,8 @@ async function ensureIndexes(): Promise<void> {
     SharedAccountModel.init(),
     ParticipantModel.init(),
     ChargeModel.init(),
+    DepositModel.init(),
+    RateWindowModel.init(),
     connection
       .collection(AUTH_COLLECTIONS.sessions)
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

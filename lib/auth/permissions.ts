@@ -1,6 +1,6 @@
 import type { Role } from "@/features/users/constants";
 
-export type NavIcon = "users" | "history" | "wallet" | "receipt";
+export type NavIcon = "users" | "history" | "wallet" | "receipt" | "inbox" | "upload";
 
 export interface NavItem {
   href: string;
@@ -13,8 +13,10 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/usuarios", label: "Usuarios", icon: "users", role: "admin" },
   { href: "/admin/bitacora", label: "Bitácora", icon: "history", role: "admin" },
   { href: "/acreedor/cuentas", label: "Cuentas", icon: "wallet", role: "acreedor" },
+  { href: "/acreedor/depositos", label: "Depósitos", icon: "inbox", role: "acreedor" },
   { href: "/acreedor/deudores", label: "Deudores", icon: "users", role: "acreedor" },
   { href: "/deudor", label: "Mis saldos", icon: "receipt", role: "deudor" },
+  { href: "/deudor/depositar", label: "Depositar", icon: "upload", role: "deudor" },
 ];
 
 export function navItemsFor(roles: readonly Role[]): NavItem[] {
