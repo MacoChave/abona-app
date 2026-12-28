@@ -1,0 +1,48 @@
+"use client";
+
+import { HistoryIcon, ReceiptTextIcon, UsersIcon, WalletIcon, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { currentNavHref, type NavIcon, type NavItem } from "@/lib/auth/permissions";
+import { cn } from "@/lib/utils";
+
+const ICONS: Record<NavIcon, LucideIcon> = {
+  users: UsersIcon,
+  history: HistoryIcon,
+  wallet: WalletIcon,
+  receipt: ReceiptTextIcon,
+};
+
+/** Barra inferior en el teléfono, enlaces en el encabezado desde `md`. */
+export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
+  const currentHref: string | undefined = currentNavHref(items, usePathname());
+
+  return (
+    <nav
+      aria-label="Principal"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:static md:border-0 md:bg-transparent md:pb-0"
+    >
+      <ul className="flex md:gap-1">
+        {items.map((item: NavItem): React.ReactElement => {
+          const Icon: LucideIcon = ICONS[item.icon];
+          const isCurrent: boolean = item.href === currentHref;
+          return (
+            <li key={item.href} className="flex-1 md:flex-none">
+              <Link
+                href={item.href}
+                aria-current={isCurrent ? "page" : undefined}
+                className={cn(
+                  "flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-9 md:flex-row md:gap-2 md:rounded-md md:px-3 md:text-sm md:hover:bg-accent",
+                  isCurrent && "text-primary md:bg-accent",
+                )}
+              >
+                <Icon className="size-5 md:size-4" aria-hidden="true" />
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
