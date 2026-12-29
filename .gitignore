@@ -165,3 +165,6 @@ next-env.d.ts
 
 # Vitest
 .vitest/
+
+# Lector de comprobantes: lo genera scripts/copy-ocr.mjs
+public/ocr/

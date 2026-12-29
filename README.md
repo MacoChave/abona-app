@@ -56,6 +56,10 @@ Requiere `LINK_SIGNING_SECRET`. Los enlaces usan siempre `BETTER_AUTH_URL`.
 
 `/acreedor` suma las cuentas activas: por cobrar, cobrado en el mes, vencido y préstamos por recuperar. El CSV (`/api/reports/accounts.csv`) trae una fila por deudor y cuenta, con las archivadas.
 
+## Lector de comprobantes
+
+El teléfono lee cada comprobante con `tesseract.js`, sin enviar la imagen a otros servicios. `npm run dev` y `npm run build` copian sus archivos de `node_modules` a `public/ocr/`, que no se sube a git.
+
 ## Google Drive
 
 Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guardan ahí, en una carpeta por cuenta. En cada cuenta, el acreedor pega el enlace de su carpeta; la carpeta debe ser de su propio Google Drive y distinta en cada cuenta. La aplicación usa el permiso `drive.file`, así que la primera vez Google le pide elegir esa carpeta para darle acceso.
