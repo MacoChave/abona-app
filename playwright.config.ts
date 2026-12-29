@@ -11,11 +11,15 @@ mongoUrl.pathname = `/abona_e2e_${Date.now()}`;
 const config: PlaywrightTestConfig = defineConfig({
   testDir: "tests/e2e",
   workers: 1,
-  reporter: "list",
-  timeout: 60_000,
+  reporter: [["list", { printSteps: true }]],
+  // El recorrido de depósitos es largo y un equipo lento pasa de un minuto. Cada acción tiene su
+  // propio límite, así que una que se atasca falla en su paso y no al final.
+  timeout: 180_000,
   use: {
     ...devices["Pixel 7"],
     baseURL: BASE_URL,
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     locale: "es-GT",
     timezoneId: "America/Guatemala",
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
