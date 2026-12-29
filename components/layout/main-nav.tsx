@@ -12,7 +12,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { currentNavHref, type NavIcon, type NavItem } from "@/lib/auth/permissions";
+import type { Role } from "@/features/users/constants";
+import {
+  currentNavHref,
+  currentRole,
+  navItemsFor,
+  roleViewsFor,
+  type NavIcon,
+  type NavItem,
+} from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -25,14 +33,22 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   upload: UploadIcon,
 };
 
-/** Barra inferior en el teléfono, enlaces en el encabezado desde `md`. */
-export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
-  const currentHref: string | undefined = currentNavHref(items, usePathname());
+/**
+ * Barra inferior en el teléfono, enlaces en el encabezado desde `md`.
+ * Muestra solo las secciones de la vista actual (la que contiene la ruta).
+ */
+export function MainNav({ roles }: { roles: readonly Role[] }): React.ReactElement {
+  const pathname: string = usePathname();
+  const role: Role | undefined = currentRole(roles, pathname);
+  const items: NavItem[] = role ? navItemsFor([role]) : [];
+  const currentHref: string | undefined = currentNavHref(items, pathname);
+  // Con varios roles el selector ocupa el encabezado: entre md y lg, solo texto.
+  const hasRoleSwitcher: boolean = roleViewsFor(roles).length > 1;
 
   return (
     <nav
       aria-label="Principal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:static md:border-0 md:bg-transparent md:pb-0"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:static md:min-w-0 md:border-0 md:bg-transparent md:pb-0"
     >
       <ul className="flex overflow-x-auto md:gap-1">
         {items.map((item: NavItem): React.ReactElement => {
@@ -48,7 +64,10 @@ export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
                   isCurrent && "text-primary md:bg-accent",
                 )}
               >
-                <Icon className="size-5 md:size-4" aria-hidden="true" />
+                <Icon
+                  className={cn("size-5 md:size-4", hasRoleSwitcher && "md:hidden lg:block")}
+                  aria-hidden="true"
+                />
                 {item.label}
               </Link>
             </li>
