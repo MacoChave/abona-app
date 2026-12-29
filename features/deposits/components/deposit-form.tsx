@@ -41,6 +41,8 @@ interface DepositFormProps {
   today: IsoDate;
   /** A dónde se envía. Con el enlace de un deudor lleva su token. */
   apiUrl?: string;
+  /** Archivo que llegó desde otra aplicación, ya elegido. */
+  initialFile?: File | null;
   onSaved: () => void;
 }
 
@@ -59,6 +61,14 @@ function describeBalance(balance: number): string {
   return balance < 0 ? `Saldo a favor: ${formatMoney(-balance)}` : "Sin saldo pendiente";
 }
 
+/** El campo se vuelve a crear al cambiar de cuenta: le devuelve el archivo que ya se eligió. */
+function showChosenFile(input: HTMLInputElement | null, file: File | null): void {
+  if (!input || !file || input.files?.length) return;
+  const transfer: DataTransfer = new DataTransfer();
+  transfer.items.add(file);
+  input.files = transfer.files;
+}
+
 async function send(apiUrl: string, body: FormData): Promise<ActionResult<unknown>> {
   try {
     const response: Response = await fetch(apiUrl, { method: "POST", body });
@@ -74,6 +84,7 @@ export function DepositForm({
   isCreditor,
   today,
   apiUrl = "/api/deposits",
+  initialFile = null,
   onSaved,
 }: DepositFormProps): React.ReactElement {
   const id: string = useId();
@@ -87,7 +98,7 @@ export function DepositForm({
   const [paidAt, setPaidAt]: [string, (value: string) => void] = useState<string>(today);
   const [bank, setBank]: [string, (value: string) => void] = useState<string>("");
   const [reference, setReference]: [string, (value: string) => void] = useState<string>("");
-  const [chosenFile, setFile]: [File | null, (value: File | null) => void] = useState<File | null>(null);
+  const [chosenFile, setFile]: [File | null, (value: File | null) => void] = useState<File | null>(initialFile);
   const file: File | null = canAttach ? chosenFile : null;
   const [state, setState]: [FormState, (value: FormState) => void] = useState<FormState>(CLEAN);
   const [progress, setProgress]: [string | null, (value: string | null) => void] = useState<string | null>(
@@ -202,6 +213,7 @@ export function DepositForm({
           </FieldLabel>
           <Input
             id={`${id}-file`}
+            ref={(input: HTMLInputElement | null): void => showChosenFile(input, chosenFile)}
             type="file"
             accept={FILE_ACCEPT}
             className="h-11 py-2"

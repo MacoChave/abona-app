@@ -8,7 +8,13 @@ import { getStatement, type Statement } from "@/features/reports/statement";
 import { findLinkParticipant } from "@/lib/link-token";
 import type { ParticipantRecord } from "@/models/participant";
 
-export const metadata: Metadata = { title: "Tu cuenta", robots: { index: false, follow: false } };
+// Sin manifest: al agregarla a la pantalla de inicio se guarda este enlace y no la portada, que pide usuario.
+export const metadata: Metadata = {
+  title: "Tu cuenta",
+  robots: { index: false, follow: false },
+  manifest: null,
+  appleWebApp: null,
+};
 
 /** Estado de cuenta de un deudor en una cuenta, sin iniciar sesión. */
 export default async function LinkPage({ params }: PageProps<"/r/[token]">): Promise<React.ReactElement> {

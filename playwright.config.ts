@@ -21,7 +21,7 @@ const config: PlaywrightTestConfig = defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   webServer: {
-    command: "cp -r .next/static .next/standalone/.next/ && node .next/standalone/server.js",
+    command: "cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && node .next/standalone/server.js",
     url: `${BASE_URL}/login`,
     timeout: 60_000,
     env: {

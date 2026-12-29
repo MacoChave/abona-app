@@ -1,5 +1,4 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { MAX_BODY_BYTES } from "@/features/deposits/constants";
 import { DepositError } from "@/features/deposits/errors";
@@ -144,7 +143,6 @@ export async function handleDepositRequest(
       bytes: file ? new Uint8Array(await file.arrayBuffer()) : null,
       allowDuplicate: text(form, "allowDuplicate") === "true",
     });
-    revalidatePath("/", "layout");
     return Response.json({ ok: true, data } satisfies ActionResult<CreatedDeposit>, { status: 201 });
   } catch (error: unknown) {
     return errorResponse(error);

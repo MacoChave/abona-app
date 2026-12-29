@@ -4,6 +4,7 @@ import {
   test,
   type APIResponse,
   type Browser,
+  type ConsoleMessage,
   type Download,
   type Locator,
   type Page,
@@ -90,8 +91,35 @@ async function shoot(page: Page, name: string): Promise<void> {
   if (directory) await page.screenshot({ path: `${directory}/${name}.png`, fullPage: true, animations: "disabled" });
 }
 
+/** Lo que la política de contenido bloqueó en cualquiera de las páginas. */
+const cspViolations: string[] = [];
+
+/** Sin service worker: sus peticiones no pasan por `page.route`. Se prueba en pwa.spec.ts. */
 async function newPage(browser: Browser): Promise<Page> {
-  return (await browser.newContext()).newPage();
+  const page: Page = await (await browser.newContext({ serviceWorkers: "block" })).newPage();
+  page.on("console", (message: ConsoleMessage): void => {
+    if (message.text().includes("Content Security Policy")) cspViolations.push(message.text());
+  });
+  return page;
+}
+
+/** Hace lo mismo que Android al compartir: un POST del archivo a la dirección del manifest. */
+async function share(page: Page, name: string, content: Buffer): Promise<void> {
+  await page.evaluate((): void => {
+    const form: HTMLFormElement = document.createElement("form");
+    form.method = "post";
+    form.enctype = "multipart/form-data";
+    form.action = "/compartir/archivo";
+    form.innerHTML = '<input type="file" name="file" aria-label="Compartir"><button>Enviar a Abona</button>';
+    document.body.prepend(form);
+  });
+  await page.getByLabel("Compartir").setInputFiles({ name, mimeType: "image/png", buffer: content });
+  await page.getByRole("button", { name: "Enviar a Abona" }).click();
+  await page.waitForURL("**/deudor/depositar*");
+}
+
+function chosenFile(input: Locator): Promise<string | undefined> {
+  return input.evaluate((node: Element): string | undefined => (node as HTMLInputElement).files?.[0]?.name);
 }
 
 test("del registro al enlace del deudor", async ({ browser }: { browser: Browser }): Promise<void> => {
@@ -180,6 +208,25 @@ test("del registro al enlace del deudor", async ({ browser }: { browser: Browser
     await debtor.waitForURL("**/deudor");
     await expect(debtor.getByText("Pendiente", { exact: true })).toBeVisible();
     await expect(debtor.getByRole("link", { name: /Cena de fin de año/ })).toContainText("Q100.00");
+  });
+
+  await test.step("en Android, comparte otra captura desde la aplicación del banco", async (): Promise<void> => {
+    const phone: Page = await (
+      await browser.newContext({ storageState: await debtor.context().storageState() })
+    ).newPage();
+    await phone.goto("/deudor");
+    await phone.waitForFunction((): boolean => navigator.serviceWorker.controller !== null);
+    await share(phone, "transferencia.png", await phone.screenshot());
+    const input: Locator = phone.getByLabel("Foto, captura o PDF");
+    await expect.poll((): Promise<string | undefined> => chosenFile(input)).toBe("transferencia.png");
+    await expect(phone).toHaveURL(/\/deudor\/depositar$/);
+    await shoot(phone, "compartido-movil");
+    // El comprobante no se queda guardado en el teléfono.
+    expect(await phone.evaluate((): Promise<boolean> => caches.has("abona-compartido"))).toBe(false);
+    await phone.reload();
+    await expect(input).toBeVisible();
+    expect(await chosenFile(input)).toBeUndefined();
+    await phone.context().close();
   });
 
   await test.step("el acreedor ve el comprobante y lo aprueba", async (): Promise<void> => {
@@ -300,6 +347,8 @@ test("del registro al enlace del deudor", async ({ browser }: { browser: Browser
     });
     expect(response?.headers()["cache-control"]).toContain("no-store");
     await expect(guest.getByRole("heading", { name: "Cena de fin de año" })).toBeVisible();
+    // Sin manifest, la pantalla de inicio guarda este enlace y no la portada.
+    await expect(guest.locator('link[rel="manifest"]')).toHaveCount(0);
     await guest.getByRole("button", { name: "Registrar un depósito" }).click();
     const dialog: Locator = guest.getByRole("dialog");
     await dialog.getByLabel("Foto, captura o PDF").setInputFiles({
@@ -335,4 +384,6 @@ test("del registro al enlace del deudor", async ({ browser }: { browser: Browser
     await guest.reload();
     await expect(guest.getByText("Este enlace ya no sirve")).toBeVisible();
   });
+
+  expect(cspViolations).toEqual([]);
 });
