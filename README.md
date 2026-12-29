@@ -44,6 +44,8 @@ docker compose run --rm --build cli npm run charges:generate
 
 Se puede repetir sin duplicar cargos, y recupera los meses que se hayan saltado.
 
+Al crear un gasto mensual, **Primer mes** acepta hasta 5 años atrás: los cargos de los meses que ya vencieron se crean al guardar.
+
 ## Enlace del deudor
 
 En el detalle de cada cuenta, el botón **Enlace** de cada deudor da una dirección `/r/[token]` para copiar o compartir. Quien la abre ve el saldo, los cargos o cuotas y los depósitos de ese deudor en esa cuenta, y puede enviar depósitos sin contraseña. Desde ahí el acreedor puede cambiarla por otra o desactivarla, y la anterior deja de servir de inmediato. También deja de servir si un admin desactiva al deudor.

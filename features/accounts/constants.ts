@@ -22,6 +22,8 @@ export type InstallmentStatus = "paid" | "partial" | "pending" | "overdue";
 export const FULL_PERCENT = 10_000;
 export const MAX_INSTALLMENTS = 260;
 export const MAX_PARTICIPANTS = 100;
+/** Hasta cuántos meses atrás puede empezar un gasto mensual. */
+export const MAX_PAST_MONTHS = 60;
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   expense: "Gasto compartido",

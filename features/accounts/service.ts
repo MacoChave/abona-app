@@ -1,5 +1,6 @@
 import "server-only";
 import { Types, type ClientSession, type UpdateQuery } from "mongoose";
+import { MAX_PAST_MONTHS } from "@/features/accounts/constants";
 import { AccountError } from "@/features/accounts/errors";
 import {
   activeParticipants,
@@ -33,7 +34,7 @@ import type {
 } from "@/features/accounts/schemas";
 import type { AccountAuditAction } from "@/features/audit/constants";
 import { recordAccountEvent } from "@/features/audit/service";
-import { fromIsoDate, periodOf, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
+import { addMonths, fromIsoDate, periodOf, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
 import { withTransaction } from "@/lib/db";
 import { ChargeModel, type ChargeRecord } from "@/models/charge";
 import { DepositModel } from "@/models/deposit";
@@ -208,8 +209,8 @@ async function createExpense(
   session: ClientSession,
 ): Promise<Types.ObjectId> {
   const total: number = fixedTotal(sharing) ?? amount ?? 0;
-  if (billing.type === "monthly" && billing.firstPeriod < periodOf(today())) {
-    throw new AccountError("PERIOD_PAST");
+  if (billing.type === "monthly" && billing.firstPeriod < addMonths(periodOf(today()), -MAX_PAST_MONTHS)) {
+    throw new AccountError("PERIOD_TOO_OLD");
   }
   const rule: Pick<ExpenseAccountRecord, "split" | "includesCreditor"> = {
     split: sharing.split,
@@ -231,7 +232,7 @@ async function createExpense(
   );
   await applySharing(account, sharing, session);
   if (billing.type === "monthly") {
-    // Si el día de cobro ya pasó o es hoy, el primer cargo se crea de una vez.
+    // Los meses cuyo día de cobro ya pasó o es hoy se crean de una vez, desde el primero.
     await generateAccountCharges(account._id, today(), session);
   } else {
     await insertChargeGroup(
