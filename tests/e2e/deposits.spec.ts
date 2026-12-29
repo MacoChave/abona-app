@@ -8,6 +8,7 @@ import {
   type Download,
   type Locator,
   type Page,
+  type Request,
   type Response,
   type Route,
 } from "@playwright/test";
@@ -166,6 +167,18 @@ test("del registro al enlace del deudor", async ({ browser }: { browser: Browser
     await creditor.getByRole("textbox", { name: /total/i }).fill("100");
     await creditor.getByRole("button", { name: "Crear cuenta" }).click();
     await creditor.waitForURL(/\/acreedor\/cuentas\/[a-f\d]{24}$/);
+  });
+
+  await test.step("la página de la cuenta le dice a Google el dominio, para que acepte la clave de Picker", async (): Promise<void> => {
+    await creditor.route("https://docs.google.com/**", (route: Route): Promise<void> => route.fulfill({ body: "" }));
+    const frame: Promise<Request> = creditor.waitForRequest("https://docs.google.com/picker");
+    await creditor.evaluate((): void => {
+      const iframe: HTMLIFrameElement = document.createElement("iframe");
+      iframe.src = "https://docs.google.com/picker";
+      document.body.append(iframe);
+      iframe.onload = (): void => iframe.remove();
+    });
+    expect(await (await frame).headerValue("referer")).toBe(`${new URL(creditor.url()).origin}/`);
   });
 
   await test.step("pega el enlace de la carpeta de la cuenta y la autoriza en Google", async (): Promise<void> => {
