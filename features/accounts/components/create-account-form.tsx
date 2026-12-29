@@ -29,9 +29,11 @@ import {
   ACCOUNT_TYPES,
   BILLING_LABELS,
   BILLING_TYPES,
+  MAX_PAST_MONTHS,
   type AccountType,
   type BillingType,
 } from "@/features/accounts/constants";
+import { duePeriods } from "@/features/accounts/rules";
 import { createAccountSchema, type CreateAccountInput, type LoanInput } from "@/features/accounts/schemas";
 import { addMonths, dateParts, formatPeriod, periodOf, type IsoDate, type Period } from "@/lib/dates";
 import { parseHundredths } from "@/lib/money";
@@ -55,6 +57,27 @@ interface FormValue {
   /** Préstamos por deudor. Quitar la marca conserva lo escrito. */
   loans: Record<string, LoanValue>;
   borrowers: string[];
+}
+
+/** Desde el mes más antiguo que se acepta hasta tres meses adelante. */
+function periodOptions(today: IsoDate): Period[] {
+  return Array.from({ length: MAX_PAST_MONTHS + 4 }, (_: unknown, index: number): Period =>
+    addMonths(periodOf(today), index - MAX_PAST_MONTHS),
+  );
+}
+
+/** Avisa cuántos cargos se crean al guardar si el gasto empezó en un mes pasado. */
+function describePastCharges(firstPeriod: Period, day: string, today: IsoDate): string | null {
+  const dayNumber: number = Number(day);
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31) return null;
+  const periods: Period[] = duePeriods(firstPeriod, dayNumber, today);
+  const last: Period | undefined = periods.at(-1);
+  if (firstPeriod >= periodOf(today) || !last) return null;
+  const range: string =
+    periods.length === 1
+      ? `Se creará el cargo de ${formatPeriod(last).toLowerCase()}`
+      : `Se crearán ${periods.length} cargos, de ${formatPeriod(firstPeriod).toLowerCase()} a ${formatPeriod(last).toLowerCase()}`;
+  return `${range}, con el total y el reparto de esta cuenta. Registra después lo que ya te pagaron.`;
 }
 
 interface CreateAccountFormProps {
@@ -121,6 +144,8 @@ export function CreateAccountForm({ debtors, today }: CreateAccountFormProps): R
       amount: value.sharing.split === "fixed" ? undefined : value.amount,
     });
   }
+
+  const pastCharges: string | null = describePastCharges(value.firstPeriod, value.day, today);
 
   return (
     <Form message={message} isPending={isPending} submitLabel="Crear cuenta" onSubmit={handleSubmit}>
@@ -198,18 +223,20 @@ export function CreateAccountForm({ debtors, today }: CreateAccountFormProps): R
                       update({ firstPeriod: event.target.value })
                     }
                   >
-                    {[0, 1, 2, 3].map((offset: number): React.ReactElement => {
-                      const period: Period = addMonths(periodOf(today), offset);
-                      return (
-                        <NativeSelectOption key={period} value={period}>
-                          {formatPeriod(period)}
-                        </NativeSelectOption>
-                      );
-                    })}
+                    {periodOptions(today).map((period: Period): React.ReactElement => (
+                      <NativeSelectOption key={period} value={period}>
+                        {formatPeriod(period)}
+                      </NativeSelectOption>
+                    ))}
                   </NativeSelect>
                 </div>
                 <FieldError>{errors["billing.firstPeriod"]?.[0]}</FieldError>
               </Field>
+              {pastCharges ? (
+                <p role="status" className="col-span-2 text-sm text-muted-foreground">
+                  {pastCharges}
+                </p>
+              ) : null}
             </div>
           ) : (
             <TextField

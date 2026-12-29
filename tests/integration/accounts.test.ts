@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/charges/route";
 import { createAccountAction } from "@/features/accounts/actions";
 import { generateMonthlyCharges, type MonthlyRunResult } from "@/features/accounts/charges";
+import { MAX_PAST_MONTHS } from "@/features/accounts/constants";
 import { approvedTotals } from "@/features/accounts/payments";
 import {
   getAccountDetail,
@@ -284,8 +285,24 @@ describe("gasto mensual", (): void => {
     await expect(ChargeModel.create(charge ?? {})).rejects.toMatchObject({ code: 11000 });
   });
 
-  it("no acepta empezar en un mes pasado", async (): Promise<void> => {
-    await expect(create(monthly(1, addMonths(THIS_MONTH, -1)))).rejects.toMatchObject({ code: "PERIOD_PAST" });
+  it("si empezó en un mes pasado, crea los cargos desde ese mes", async (): Promise<void> => {
+    const first: Period = addMonths(THIS_MONTH, -23);
+    const { chargeGroups, monthly: billing, overdue }: AccountDetail = await detail(await create(monthly(1, first)));
+    // Del más reciente al más antiguo, uno por mes.
+    expect(chargeGroups.map(({ dueDate }: ChargeGroupView): IsoDate | null => dueDate)).toEqual(
+      Array.from({ length: 24 }, (_: unknown, index: number): IsoDate =>
+        dateInPeriod(addMonths(THIS_MONTH, -index), 1),
+      ),
+    );
+    expect(overdue).toBeGreaterThanOrEqual(23 * 10_000);
+    expect(billing?.nextPeriod).toBe(NEXT_MONTH);
+    expect((await generateMonthlyCharges()).charges).toBe(0);
+  });
+
+  it("limita qué tan atrás puede empezar", async (): Promise<void> => {
+    const oldest: Period = addMonths(THIS_MONTH, -MAX_PAST_MONTHS);
+    expect((await detail(await create(monthly(1, oldest)))).chargeGroups).toHaveLength(MAX_PAST_MONTHS + 1);
+    await expect(create(monthly(1, addMonths(oldest, -1)))).rejects.toMatchObject({ code: "PERIOD_TOO_OLD" });
   });
 });
 

@@ -1,3 +1,4 @@
+import { MAX_PAST_MONTHS } from "@/features/accounts/constants";
 import { DomainError } from "@/lib/domain-error";
 
 const ERRORS = {
@@ -9,7 +10,7 @@ const ERRORS = {
   DEBTOR_REPEATED: { message: "Ese deudor ya está en la cuenta.", field: "loan.userId" },
   PARTICIPANT_NOT_FOUND: { message: "Ese deudor ya no está en la cuenta." },
   CHARGE_NOT_FOUND: { message: "Ese cargo ya se anuló o no existe." },
-  PERIOD_PAST: { message: "Elige el mes actual o uno posterior.", field: "billing.firstPeriod" },
+  PERIOD_TOO_OLD: { message: `Elige un mes de los últimos ${MAX_PAST_MONTHS / 12} años.`, field: "billing.firstPeriod" },
   SPLIT_CHANGED: { message: "El reparto de la cuenta cambió. Recarga la página." },
   NOTHING_TO_REPLAN: { message: "El préstamo ya está pagado: no quedan cuotas por cambiar." },
   TOO_MANY_INSTALLMENTS: {
