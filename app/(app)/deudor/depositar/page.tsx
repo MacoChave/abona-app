@@ -13,7 +13,7 @@ export default async function DepositPage({
   searchParams,
 }: PageProps<"/deudor/depositar">): Promise<React.ReactElement> {
   const debtor: CurrentUser = await requireRole("deudor");
-  const { cuenta }: { cuenta?: string | string[] } = await searchParams;
+  const { cuenta, compartido }: { cuenta?: string | string[]; compartido?: string | string[] } = await searchParams;
   const targets: DepositTarget[] = (await listDebtorAccounts(debtor.id))
     .map(({ participantId, name, creditorName, balance, canAttach }: DebtorAccount): DepositTarget => ({
       id: participantId,
@@ -29,7 +29,7 @@ export default async function DepositPage({
       <BackLink href="/deudor" label="Mis saldos" />
       <PageHeader title="Registrar un depósito" description="Tu acreedor lo revisa antes de descontarlo de tu saldo." />
       {targets.length > 0 ? (
-        <DebtorDepositPanel key={targets[0]?.id} targets={targets} today={toIsoDate(new Date())} />
+        <DebtorDepositPanel key={targets[0]?.id} targets={targets} today={toIsoDate(new Date())} isShared={compartido === "1"} />
       ) : (
         <p className="rounded-lg border border-dashed px-4 py-10 text-center text-muted-foreground">
           No tienes cuentas activas.

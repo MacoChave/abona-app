@@ -17,7 +17,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { getUserWithRole, type CurrentUser } from "@/lib/auth/session";
 import { UserModel, type UserRecord } from "@/models/user";
 
-vi.mock("next/cache", (): object => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", (): object => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth/session", (): object => ({ getUserWithRole: vi.fn() }));
 
 const ANA: { name: string; username: string } = { name: "Ana López", username: "ana" };

@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { connectDrive } from "@/features/drive/service";
 import { getUserWithRole, type CurrentUser } from "@/lib/auth/session";
@@ -30,7 +29,6 @@ export async function GET(request: Request): Promise<Response> {
   const user: CurrentUser | null = await getUserWithRole("acreedor");
   if (!user) return Response.redirect(new URL("/login", baseUrl));
   const outcome: Outcome = await finish(request, user);
-  revalidatePath("/", "layout");
   return new Response(null, {
     status: 302,
     headers: { Location: new URL(`/acreedor/drive?resultado=${outcome}`, baseUrl).toString() },

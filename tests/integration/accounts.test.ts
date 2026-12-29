@@ -46,7 +46,7 @@ import { addDays, addMonths, dateInPeriod, periodOf, toIsoDate, type IsoDate, ty
 import { ChargeModel } from "@/models/charge";
 import type { Types } from "mongoose";
 
-vi.mock("next/cache", (): object => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", (): object => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth/session", (): object => ({ getUserWithRole: vi.fn() }));
 vi.mock("@/features/accounts/payments", (): object => ({ approvedTotals: vi.fn() }));
 

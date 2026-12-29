@@ -68,6 +68,29 @@ Google regresa siempre a `BETTER_AUTH_URL`, así que en local la conexión se ha
 
 Sin estos valores la aplicación funciona igual, pero los depósitos se registran sin comprobante.
 
+## Instalar como aplicación
+
+- **Android y escritorio**: en el menú de usuario, **Instalar aplicación**, o la opción del navegador.
+- **iPhone y iPad**: Compartir, **Agregar a inicio**. El menú de usuario muestra los pasos.
+
+En Android, después de instalarla, un deudor puede compartir la captura desde la aplicación del banco hacia Abona y se abre el formulario con el archivo ya adjunto. iOS no lo permite.
+
+Sin conexión se muestra un aviso. El service worker (`features/pwa/service-worker.ts`, con Serwist) solo guarda ese aviso, nunca saldos ni comprobantes. El archivo compartido se guarda en el teléfono hasta que el formulario lo abre. Se compila en `next build` y no funciona con `npm run dev`.
+
+La instalación requiere HTTPS o `localhost`. Para probarla desde un teléfono por un túnel, el túnel debe ser público: con uno privado el navegador no puede leer el manifest.
+
+El enlace `/r/[token]` no ofrece instalar: al agregarlo a la pantalla de inicio se guarda ese mismo enlace.
+
+## Producción
+
+1. **Variables en Vercel**: todas las de `.env.example`, con `BETTER_AUTH_URL` igual al dominio público.
+2. **Google**: consentimiento publicado, URI de redirección del dominio y clave de Picker limitada por sitio (ver Google Drive).
+3. **Errores**: crea un proyecto de Next.js en Sentry y define `SENTRY_DSN`. Se envían los errores del servidor sin cookies, formularios, correos ni tokens de enlaces. Los del navegador no se envían.
+4. **Respaldos**: el nivel gratuito de Atlas (M0) no los incluye. Usa un nivel con respaldos diarios o programa `mongodump` y guarda la copia fuera de Atlas.
+5. **Primer admin**: corre `npm run admin:create` con la `MONGODB_URI` de Atlas.
+
+`proxy.ts` agrega una política de contenido que solo permite scripts de la aplicación y de Google Picker. Si agregas un servicio externo, inclúyelo en `lib/csp.ts`.
+
 ## Pruebas
 
 ```bash
@@ -76,7 +99,7 @@ docker compose run --rm --build test
 
 Corre lint, tipos y Vitest contra `mongo-test`, un MongoDB aparte con los datos en memoria. No usa la base de la aplicación. Al terminar, `docker compose stop mongo-test` lo detiene.
 
-El flujo de depósitos, enlaces y resúmenes se prueba en un navegador contra la aplicación compilada, con un Google simulado:
+La instalación y el flujo de depósitos, enlaces y resúmenes se prueban en un navegador contra la aplicación compilada, con un Google simulado:
 
 ```bash
 docker compose run --rm --build e2e

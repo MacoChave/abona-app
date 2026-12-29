@@ -1,5 +1,5 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import type { z } from "zod";
 import type { Role } from "@/features/users/constants";
 import { toFieldErrors, type ActionResult } from "@/lib/action-result";
@@ -27,7 +27,9 @@ export async function runAction<Schema extends z.ZodType, T>(
 
   try {
     const data: T = await work(actor.id, parsed.data);
-    revalidatePath("/", "layout");
+    // No usar revalidatePath("/", "layout"): también descarta el service worker compilado, que no
+    // se puede volver a generar fuera de `next build`.
+    refresh();
     return { ok: true, data };
   } catch (error: unknown) {
     if (error instanceof DomainError) {

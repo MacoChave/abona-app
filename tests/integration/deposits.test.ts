@@ -46,7 +46,7 @@ import { ParticipantModel } from "@/models/participant";
 import { UserModel } from "@/models/user";
 import { installFakeGoogle, receiptsOf, type FakeFile, type FakeGoogle } from "../helpers/fake-google";
 
-vi.mock("next/cache", (): object => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", (): object => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth/session", (): object => ({ getCurrentUser: vi.fn(), getUserWithRole: vi.fn() }));
 
 const TODAY: IsoDate = toIsoDate(new Date());
