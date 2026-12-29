@@ -139,3 +139,13 @@ Cada persona entra con **usuario y contraseña**. El correo y el teléfono son o
 | `models/` | Esquemas de Mongoose |
 | `components/ui/` | Componentes de shadcn/ui |
 | `tests/` | Pruebas unitarias, de integración y de navegador (`e2e/`) |
+
+## Trabajo con Claude Code
+
+La conversación principal es el orquestador: planifica, delega y revisa. Usa el modelo sonnet, definido en `.claude/settings.json`. `backend-dev`, `frontend-dev`, `app-dev` y `qa` usan haiku, y `dev-ops` usa sonnet.
+
+| Archivo | Contenido |
+| --- | --- |
+| `CLAUDE.md` | Reglas comunes a todos |
+| `.claude/rules/orquestador.md` | Rol del orquestador |
+| `.claude/agents/` | `backend-dev`, `frontend-dev`, `app-dev`, `qa` y `dev-ops` |
