@@ -3,14 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-ocr.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-ocr.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
-    "test:e2e": "next build && playwright test --trace off",
+    "test:e2e": "npm run build && playwright test --trace off",
     "check": "npm run lint && npm run typecheck && npm test",
     "admin:create": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/create-admin.ts",
     "charges:generate": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/generate-charges.ts"
@@ -18,6 +20,7 @@
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.1",
     "@sentry/nextjs": "^11.29.0",
+    "@tesseract.js-data/spa": "^1.0.0",
     "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -31,6 +34,7 @@
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
+    "tesseract.js": "^7.0.0",
     "tw-animate-css": "^1.5.0",
     "zod": "^4.6.7"
   },

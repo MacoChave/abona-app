@@ -15,14 +15,16 @@ import {
   type DepositMethod,
 } from "@/features/deposits/constants";
 import { FILE_ACCEPT, prepareFile, type PreparedFile } from "@/features/deposits/prepare-file";
+import type { ReceiptData } from "@/features/deposits/receipt";
 import {
   creditorDepositSchema,
   debtorDepositSchema,
   type DepositInput,
 } from "@/features/deposits/schemas";
+import { useReceiptReader, type ReceiptReading } from "@/features/deposits/components/use-receipt-reader";
 import { toFieldErrors, type ActionResult, type FieldErrors } from "@/lib/action-result";
 import type { IsoDate } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, toInputAmount } from "@/lib/money";
 
 /** A quién y a qué cuenta se abona. */
 export interface DepositTarget {
@@ -55,6 +57,16 @@ interface FormState {
 
 const CLEAN: FormState = { message: null, errors: {}, isDuplicate: false };
 const NO_CONNECTION: string = "No hay conexión. Tu depósito no se envió; vuelve a intentarlo.";
+const READ_HINT: string = "Leído del comprobante";
+const READING_MESSAGE: string = "Leyendo el comprobante…";
+const READ_DONE_MESSAGE: string = "Revisa los datos leídos";
+
+type ReceiptField = "amount" | "paidAt" | "bank" | "reference";
+type EditedFields = Record<ReceiptField, boolean>;
+/** Campos que la persona ya escribió. Mientras no los toque, el lector puede llenarlos. */
+const NO_EDITS: EditedFields = { amount: false, paidAt: false, bank: false, reference: false };
+/** Campos que el lector llenó y la persona todavía no tocó. */
+type ReceiptFills = Record<ReceiptField, boolean>;
 
 function describeBalance(balance: number): string {
   if (balance > 0) return `Saldo pendiente: ${formatMoney(balance)}`;
@@ -94,17 +106,52 @@ export function DepositForm({
   const [chosenMethod, setMethod]: [DepositMethod, (value: DepositMethod) => void] =
     useState<DepositMethod>("screenshot");
   const method: DepositMethod = canAttach ? chosenMethod : "manual";
-  const [amount, setAmount]: [string, (value: string) => void] = useState<string>("");
-  const [paidAt, setPaidAt]: [string, (value: string) => void] = useState<string>(today);
-  const [bank, setBank]: [string, (value: string) => void] = useState<string>("");
-  const [reference, setReference]: [string, (value: string) => void] = useState<string>("");
+  // Lo que escribe la persona. Un campo que ella tocó ya no lo llena el lector.
+  const [typedAmount, setTypedAmount]: [string, (value: string) => void] = useState<string>("");
+  // La fecha trae hoy por defecto: cuenta como escrita solo si la persona la cambia.
+  const [typedPaidAt, setTypedPaidAt]: [string, (value: string) => void] = useState<string>(today);
+  const [typedBank, setTypedBank]: [string, (value: string) => void] = useState<string>("");
+  const [typedReference, setTypedReference]: [string, (value: string) => void] = useState<string>("");
+  const [edited, setEdited]: [EditedFields, (value: EditedFields) => void] = useState<EditedFields>(NO_EDITS);
   const [chosenFile, setFile]: [File | null, (value: File | null) => void] = useState<File | null>(initialFile);
   const file: File | null = canAttach ? chosenFile : null;
   const [state, setState]: [FormState, (value: FormState) => void] = useState<FormState>(CLEAN);
   const [progress, setProgress]: [string | null, (value: string | null) => void] = useState<string | null>(
     null,
   );
+
+  // Lectura del comprobante. Si cambia o quita la imagen, la lectura anterior deja de existir.
+  // Cambiar de cuenta no la relee ni la borra. Un campo que la persona tocó no se reemplaza.
+  const reader: ReceiptReading = useReceiptReader(chosenFile, canAttach, today);
+  const read: ReceiptData | null = reader.receipt;
+  const readAmount: string | null =
+    !edited.amount && read !== null && read.amount !== undefined ? toInputAmount(read.amount) : null;
+  const readPaidAt: IsoDate | null =
+    !edited.paidAt && read !== null && read.paidAt !== undefined ? read.paidAt : null;
+  const readBank: string | null = !edited.bank && read !== null && read.bank !== undefined ? read.bank : null;
+  const readReference: string | null =
+    !edited.reference && read !== null && read.reference !== undefined ? read.reference : null;
+
+  const amount: string = edited.amount ? typedAmount : (readAmount ?? "");
+  const paidAt: IsoDate = edited.paidAt ? typedPaidAt : (readPaidAt ?? today);
+  const bank: string = edited.bank ? typedBank : (readBank ?? "");
+  const reference: string = edited.reference ? typedReference : (readReference ?? "");
+  const fills: ReceiptFills = {
+    amount: readAmount !== null,
+    paidAt: readPaidAt !== null,
+    bank: readBank !== null,
+    reference: readReference !== null,
+  };
+  const hasFills: boolean = fills.amount || fills.paidAt || fills.bank || fills.reference;
+  const readMessage: string | null =
+    canAttach && reader.reading ? READING_MESSAGE : canAttach && hasFills ? READ_DONE_MESSAGE : null;
+
   const needsDetails: boolean = !isCreditor && method === "manual" && !file;
+
+  /** Marca el campo como escrito por la persona: desde ahora el lector ya no lo llena. */
+  function markEdited(field: ReceiptField): void {
+    if (!edited[field]) setEdited({ ...edited, [field]: true });
+  }
 
   async function submit(allowDuplicate: boolean): Promise<void> {
     const input: DepositInput = { method, amount, paidAt, bank, reference, hasFile: file !== null };
@@ -223,24 +270,47 @@ export function DepositForm({
             }
           />
           <FieldError>{state.errors.file?.[0]}</FieldError>
+          <p role="status" aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
+            {readMessage}
+          </p>
         </Field>
       ) : null}
 
-      <MoneyField label="Monto" value={amount} error={state.errors.amount?.[0]} onValueChange={setAmount} />
+      <MoneyField
+        label="Monto"
+        value={amount}
+        error={state.errors.amount?.[0]}
+        hint={fills.amount ? READ_HINT : undefined}
+        className={fills.amount ? "border-primary" : undefined}
+        onValueChange={(value: string): void => {
+          setTypedAmount(value);
+          markEdited("amount");
+        }}
+      />
       <TextField
         label="Fecha del depósito"
         type="date"
         max={today}
         value={paidAt}
         error={state.errors.paidAt?.[0]}
-        onValueChange={setPaidAt}
+        hint={fills.paidAt ? READ_HINT : undefined}
+        className={fills.paidAt ? "border-primary" : undefined}
+        onValueChange={(value: string): void => {
+          setTypedPaidAt(value);
+          markEdited("paidAt");
+        }}
       />
       <TextField
         label={needsDetails ? "Banco" : "Banco (opcional)"}
         list={`${id}-banks`}
         value={bank}
         error={state.errors.bank?.[0]}
-        onValueChange={setBank}
+        hint={fills.bank ? READ_HINT : undefined}
+        className={fills.bank ? "border-primary" : undefined}
+        onValueChange={(value: string): void => {
+          setTypedBank(value);
+          markEdited("bank");
+        }}
       />
       <datalist id={`${id}-banks`}>
         {BANKS.map((name: string): React.ReactElement => (
@@ -251,7 +321,12 @@ export function DepositForm({
         label={needsDetails ? "Número de referencia" : "Número de referencia (opcional)"}
         value={reference}
         error={state.errors.reference?.[0]}
-        onValueChange={setReference}
+        hint={fills.reference ? READ_HINT : undefined}
+        className={fills.reference ? "border-primary" : undefined}
+        onValueChange={(value: string): void => {
+          setTypedReference(value);
+          markEdited("reference");
+        }}
       />
 
       <FormMessage message={state.message} />

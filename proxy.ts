@@ -17,8 +17,9 @@ export function proxy(request: NextRequest): NextResponse {
 export const config: { matcher: { source: string; missing: { type: "header"; key: string; value?: string }[] }[] } = {
   matcher: [
     {
-      // Solo páginas. /sin-conexion se guarda en el teléfono, así que no puede llevar un nonce.
-      source: "/((?!api/|_next/|serwist/|icons/|compartir/|sin-conexion|manifest.webmanifest|icon.svg).*)",
+      // Solo páginas. /sin-conexion se guarda en el teléfono, así que no puede llevar un nonce. El
+      // worker de /ocr/ tampoco: con la CSP de las páginas no puede usar WebAssembly.
+      source: "/((?!api/|_next/|serwist/|icons/|ocr/|compartir/|sin-conexion|manifest.webmanifest|icon.svg).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
