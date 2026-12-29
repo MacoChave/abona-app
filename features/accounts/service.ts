@@ -33,6 +33,7 @@ import { recordAccountEvent } from "@/features/audit/service";
 import { fromIsoDate, periodOf, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
 import { withTransaction } from "@/lib/db";
 import { ChargeModel, type ChargeRecord } from "@/models/charge";
+import { DepositModel } from "@/models/deposit";
 import { ParticipantModel, type LoanTerms, type ParticipantRecord } from "@/models/participant";
 import {
   SharedAccountModel,
@@ -51,7 +52,7 @@ function today(): IsoDate {
  * Verifica que la cuenta sea del acreedor y la escribe, para que dos cambios simultáneos a la
  * misma cuenta choquen y se apliquen uno después del otro.
  */
-async function lockAccount(
+export async function lockAccount(
   creditorId: string,
   accountId: string,
   session: ClientSession,
@@ -419,15 +420,13 @@ export async function restoreAccount(creditorId: string, accountId: string): Pro
   });
 }
 
-/** Solo si nunca tuvo cargos; los anulados también cuentan como movimientos. */
+/** Solo si nunca tuvo cargos ni depósitos; los anulados también cuentan como movimientos. */
 export async function deleteAccount(creditorId: string, accountId: string): Promise<void> {
   await withTransaction(async (session: ClientSession): Promise<void> => {
     const account: SharedAccountRecord = await lockAccount(creditorId, accountId, session, true);
-    const movements: number = await ChargeModel.countDocuments(
-      { accountId: account._id },
-      { session, limit: 1 },
-    );
-    if (movements > 0) throw new AccountError("HAS_MOVEMENTS");
+    const hasCharges: object | null = await ChargeModel.exists({ accountId: account._id }).session(session);
+    const hasDeposits: object | null = await DepositModel.exists({ accountId: account._id }).session(session);
+    if (hasCharges || hasDeposits) throw new AccountError("HAS_MOVEMENTS");
     await ParticipantModel.deleteMany({ accountId: account._id }, { session });
     await SharedAccountModel.deleteOne({ _id: account._id }, { session });
     await recordAccountEvent(
@@ -583,7 +582,7 @@ async function closeInstallments(
   session: ClientSession,
 ): Promise<ClosedPlan> {
   const installments: ChargeRecord[] = await liveInstallments(participantId, session);
-  const paid: number = (await approvedTotals([participantId])).get(participantId.toString()) ?? 0;
+  const paid: number = (await approvedTotals([participantId], session)).get(participantId.toString()) ?? 0;
   const { toVoid, toReduce, remaining }: ReplanChange<ChargeRecord> = closePlan(installments, paid);
   await ChargeModel.updateMany(
     { _id: { $in: toVoid.map(({ _id }: ChargeRecord): Types.ObjectId => _id) } },

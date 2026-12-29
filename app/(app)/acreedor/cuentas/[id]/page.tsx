@@ -12,6 +12,11 @@ import {
   type AccountDetail,
   type ParticipantView,
 } from "@/features/accounts/queries";
+import { AccountDeposits } from "@/features/deposits/components/account-deposits";
+import type { DepositTarget } from "@/features/deposits/components/deposit-form";
+import { listRecentDeposits, type DepositView } from "@/features/deposits/queries";
+import { AccountFolder } from "@/features/drive/components/account-folder";
+import { canAttach, getDriveConnection, type DriveConnection } from "@/features/drive/service";
 import { listDebtorOptions, type DebtorOption } from "@/features/users/service";
 import { requireRole, type CurrentUser } from "@/lib/auth/session";
 import { dateInPeriod, formatDate, toIsoDate } from "@/lib/dates";
@@ -34,9 +39,16 @@ export default async function AccountPage({
 }: PageProps<"/acreedor/cuentas/[id]">): Promise<React.ReactElement> {
   const creditor: CurrentUser = await requireRole("acreedor");
   const { id }: { id: string } = await params;
-  const [account, options]: [AccountDetail | null, DebtorOption[]] = await Promise.all([
+  const [account, options, deposits, drive]: [
+    AccountDetail | null,
+    DebtorOption[],
+    DepositView[],
+    DriveConnection,
+  ] = await Promise.all([
     getAccountDetail(creditor.id, id),
     listDebtorOptions(creditor.id),
+    listRecentDeposits(creditor.id, id),
+    getDriveConnection(creditor.id),
   ]);
   if (!account) notFound();
 
@@ -49,6 +61,18 @@ export default async function AccountPage({
       current.every((debtor: DebtorChoice): boolean => debtor.id !== option.id),
     )
     .map(({ id: debtorId, name }: DebtorOption): DebtorChoice => ({ id: debtorId, name }));
+
+  const targets: DepositTarget[] = account.participants
+    .filter(({ isActive, balance }: ParticipantView): boolean => isActive || balance > 0)
+    .map(({ id: participantId, name, balance }: ParticipantView): DepositTarget => ({
+      id: participantId,
+      label: name,
+      balance,
+      canAttach: canAttach(drive, {
+        hasFolder: account.driveFolderUrl !== null,
+        isMissing: account.driveFolderMissing,
+      }),
+    }));
 
   return (
     <>
@@ -77,6 +101,20 @@ export default async function AccountPage({
       ) : (
         <LoanSection account={account} available={available} today={toIsoDate(new Date())} />
       )}
+      <AccountFolder
+        accountId={account.id}
+        isEditable={account.status === "active"}
+        folderUrl={account.driveFolderUrl}
+        isMissing={account.driveFolderMissing}
+        status={drive.status}
+        email={drive.email}
+      />
+      <AccountDeposits
+        accountId={account.id}
+        deposits={deposits}
+        targets={account.status === "active" ? targets : []}
+        today={toIsoDate(new Date())}
+      />
     </>
   );
 }

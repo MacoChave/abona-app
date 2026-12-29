@@ -1,6 +1,6 @@
 import "server-only";
 import { Types, type ClientSession } from "mongoose";
-import type { AccountAuditAction, AuditAction } from "@/features/audit/constants";
+import type { AccountAuditAction, AuditAction, DepositAuditAction } from "@/features/audit/constants";
 import { connectDb } from "@/lib/db";
 import { AuditLogModel, type AuditLogRecord } from "@/models/audit-log";
 import { UserModel, type UserRecord } from "@/models/user";
@@ -62,6 +62,32 @@ export async function recordAccountEvent(
 ): Promise<void> {
   await AuditLogModel.create(
     [{ actorId: new Types.ObjectId(actorId), action, entity: "account", entityId: accountId, meta }],
+    { session },
+  );
+}
+
+interface RecordDepositEventInput {
+  /** null si lo envió el deudor con su enlace. */
+  actorId: string | null;
+  action: DepositAuditAction;
+  depositId: Types.ObjectId;
+  meta?: Record<string, unknown>;
+}
+
+export async function recordDepositEvent(
+  { actorId, action, depositId, meta }: RecordDepositEventInput,
+  session: ClientSession,
+): Promise<void> {
+  await AuditLogModel.create(
+    [
+      {
+        actorId: actorId ? new Types.ObjectId(actorId) : undefined,
+        action,
+        entity: "deposit",
+        entityId: depositId,
+        meta,
+      },
+    ],
     { session },
   );
 }

@@ -27,6 +27,10 @@ export interface ParticipantRecord {
   /** Gasto: centavos si el reparto es fijo, puntos base si es por porcentaje. */
   share?: number;
   loan?: LoanTerms;
+  /** Subirla revoca el enlace anterior. Los registros de la fase 2 no la tienen y valen 1. */
+  linkVersion?: number;
+  /** Ausente equivale a true. */
+  linkEnabled?: boolean;
   status: ParticipantStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -52,6 +56,8 @@ const participantSchema: Schema<ParticipantRecord> = new Schema<ParticipantRecor
     position: { type: Number, required: true },
     share: { type: Number, min: 1, validate: Number.isSafeInteger },
     loan: { type: loanSchema },
+    linkVersion: { type: Number, min: 1, default: 1 },
+    linkEnabled: { type: Boolean, default: true },
     status: { type: String, enum: PARTICIPANT_STATUSES, required: true, default: "active" },
   },
   { timestamps: true, versionKey: false, collection: "participants" },

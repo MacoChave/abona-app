@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { InboxIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
@@ -14,6 +14,7 @@ import {
 } from "@/features/accounts/constants";
 import { listAccounts, type AccountPage } from "@/features/accounts/queries";
 import { listAccountsSchema, type ListAccountsFilters } from "@/features/accounts/schemas";
+import { countPendingDeposits } from "@/features/deposits/queries";
 import { requireRole, type CurrentUser } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,10 @@ export default async function AccountsPage({
 }: PageProps<"/acreedor/cuentas">): Promise<React.ReactElement> {
   const creditor: CurrentUser = await requireRole("acreedor");
   const filters: ListAccountsFilters = listAccountsSchema.parse(await searchParams);
-  const { accounts, total, page, pageCount }: AccountPage = await listAccounts(creditor.id, filters);
+  const [{ accounts, total, page, pageCount }, pending]: [AccountPage, number] = await Promise.all([
+    listAccounts(creditor.id, filters),
+    countPendingDeposits(creditor.id),
+  ]);
 
   return (
     <>
@@ -47,6 +51,15 @@ export default async function AccountsPage({
           </Link>
         </Button>
       </PageHeader>
+      {pending > 0 ? (
+        <Link
+          href="/acreedor/depositos"
+          className="flex min-h-12 items-center gap-3 rounded-lg border bg-card px-4 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <InboxIcon className="size-4 text-primary" aria-hidden="true" />
+          {pending === 1 ? "1 depósito por revisar" : `${pending} depósitos por revisar`}
+        </Link>
+      ) : null}
       <nav aria-label="Estado de las cuentas" className="flex gap-1 rounded-lg bg-muted p-1 sm:w-fit">
         {ACCOUNT_STATUSES.map((status: AccountStatus): React.ReactElement => (
           <Link

@@ -6,3 +6,5 @@ coverage
 !.env.example
 *.tsbuildinfo
 .vitest
+test-results
+playwright-report

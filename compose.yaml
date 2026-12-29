@@ -82,5 +82,19 @@ services:
       mongo-test:
         condition: service_healthy
 
+  # docker compose run --rm --build e2e
+  e2e:
+    profiles: [tools]
+    build:
+      context: .
+      target: e2e
+    # Chromium usa más memoria compartida que la que Docker da por defecto.
+    ipc: host
+    environment:
+      TEST_MONGODB_URI: mongodb://mongo-test:27017/?replicaSet=rs0
+    depends_on:
+      mongo-test:
+        condition: service_healthy
+
 volumes:
   mongo-data:

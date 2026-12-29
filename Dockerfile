@@ -9,6 +9,16 @@ FROM deps AS dev
 COPY . .
 CMD ["npm", "run", "check"]
 
+# Navegador y aplicación compilada para las pruebas de Playwright. La versión de la imagen debe
+# ser la misma que la de @playwright/test.
+FROM mcr.microsoft.com/playwright:v1.63.0-noble AS e2e
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+CMD ["npm", "run", "test:e2e"]
+
 FROM dev AS builder
 # La configuración de Next.js se fija al compilar.
 ARG SERVER_ACTIONS_ALLOWED_ORIGINS=""
