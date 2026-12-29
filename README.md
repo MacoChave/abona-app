@@ -61,8 +61,18 @@ Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guarda
 1. En Google Cloud, activa **Google Drive API** y **Google Picker API**.
 2. Publica la pantalla de consentimiento en producción con el permiso `drive.file`. En modo de prueba la conexión vence a los 7 días.
 3. Crea un cliente de OAuth de tipo aplicación web con la URI de redirección `{BETTER_AUTH_URL}/api/drive/callback`.
-4. Crea una clave de API para Google Picker, la ventana donde se autoriza la carpeta. Si la limitas por sitio web, incluye `https://docs.google.com/*`.
+4. Crea una clave de API para Google Picker, la ventana donde se autoriza la carpeta. En **Restricciones de aplicaciones**, elige sitios web y agrega `https://docs.google.com/*` y `{BETTER_AUTH_URL}/*`. En **Restricciones de API**, deja solo Google Picker API.
 5. Completa en `.env` los valores de Google, `TOKEN_ENCRYPTION_KEY` y `LINK_SIGNING_SECRET`.
+
+En **Información de la marca** de Google, registra estas páginas públicas. Sin ellas, Google avisa que la aplicación no tiene política de privacidad:
+
+| Campo | Dirección |
+| --- | --- |
+| Página principal | `{BETTER_AUTH_URL}/acerca` |
+| Política de privacidad | `{BETTER_AUTH_URL}/privacidad` |
+| Condiciones del servicio | `{BETTER_AUTH_URL}/terminos` |
+
+Google pide un dominio público y verificado en Search Console, así que se completa después de desplegar. `CONTACT_EMAIL` es el correo que aparece en esas páginas.
 
 Google regresa siempre a `BETTER_AUTH_URL`, así que en local la conexión se hace desde http://localhost:3000 y no desde un túnel. Después de conectar, los depósitos funcionan también por el túnel.
 
