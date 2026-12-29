@@ -13,15 +13,14 @@ import {
 } from "@/components/ui/dialog";
 
 interface ReceiptLinkProps {
-  depositId: string;
+  url: string;
   isImage: boolean;
   description: string;
 }
 
 /** La imagen se descarga hasta que alguien la abre, para no gastar datos en la lista. */
-export function ReceiptLink({ depositId, isImage, description }: ReceiptLinkProps): React.ReactElement {
+export function ReceiptLink({ url, isImage, description }: ReceiptLinkProps): React.ReactElement {
   const [hasFailed, setHasFailed]: [boolean, (value: boolean) => void] = useState<boolean>(false);
-  const url: string = `/api/deposits/${depositId}/file`;
 
   if (!isImage) {
     return (

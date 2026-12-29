@@ -1,4 +1,4 @@
-import { failure, handleDepositRequest } from "@/features/deposits/http";
+import { handleDepositRequest, invalidLink } from "@/features/deposits/http";
 import type { DepositSender } from "@/features/deposits/service";
 import { findLinkParticipant } from "@/lib/link-token";
 import type { ParticipantRecord } from "@/models/participant";
@@ -10,7 +10,7 @@ export async function POST(
 ): Promise<Response> {
   const { token }: { token: string } = await params;
   const participant: ParticipantRecord | null = await findLinkParticipant(token);
-  if (!participant) return failure(404, { message: "Este enlace ya no sirve. Pide otro a tu acreedor." });
+  if (!participant) return invalidLink();
   return handleDepositRequest(
     request,
     `link:${participant._id.toString()}`,

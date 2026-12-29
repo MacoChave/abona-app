@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/layout/back-link";
+import { Figure } from "@/components/layout/figure";
 import { PageHeader } from "@/components/layout/page-header";
 import { AccountControls } from "@/features/accounts/components/account-controls";
 import { ExpenseSections } from "@/features/accounts/components/expense-sections";
@@ -80,20 +81,8 @@ export default async function AccountPage({
       <PageHeader title={account.name} description={describe(account)} />
       {account.description ? <p className="break-words">{account.description}</p> : null}
       <dl className="flex gap-10">
-        <div>
-          <dt className="text-sm text-muted-foreground">Por cobrar</dt>
-          <dd className="text-3xl font-semibold tracking-tight tabular-nums">
-            {formatMoney(account.balance)}
-          </dd>
-        </div>
-        {account.overdue > 0 ? (
-          <div>
-            <dt className="text-sm text-muted-foreground">Vencido</dt>
-            <dd className="text-3xl font-semibold tracking-tight text-destructive tabular-nums">
-              {formatMoney(account.overdue)}
-            </dd>
-          </div>
-        ) : null}
+        <Figure label="Por cobrar" value={formatMoney(account.balance)} />
+        {account.overdue > 0 ? <Figure label="Vencido" value={formatMoney(account.overdue)} isAlert /> : null}
       </dl>
       <AccountControls account={account} />
       {account.type === "expense" ? (

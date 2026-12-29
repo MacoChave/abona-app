@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { MAX_BODY_BYTES } from "@/features/deposits/constants";
 import { DepositError } from "@/features/deposits/errors";
+import type { ReceiptDownload } from "@/features/deposits/queries";
 import {
   creditorDepositSchema,
   debtorDepositSchema,
@@ -39,6 +40,27 @@ export function errorResponse(error: unknown): Response {
   }
   console.error("Falló una petición de depósitos", error);
   return failure(500, { message: "No se pudo guardar. Vuelve a intentarlo." });
+}
+
+/** Entrega un comprobante sin dejar copia en cachés. */
+export async function receiptResponse(open: () => Promise<ReceiptDownload>): Promise<Response> {
+  try {
+    const { body, mimeType }: ReceiptDownload = await open();
+    return new Response(body, {
+      headers: {
+        "Content-Type": mimeType,
+        "Content-Disposition": "inline",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (error: unknown) {
+    return errorResponse(error);
+  }
+}
+
+export function invalidLink(): Response {
+  return failure(404, { message: "Este enlace ya no sirve. Pide otro a tu acreedor." });
 }
 
 /** Lee el cuerpo sin pasar del límite, aunque la petición no diga su tamaño o mienta. */

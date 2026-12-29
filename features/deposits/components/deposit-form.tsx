@@ -39,6 +39,8 @@ interface DepositFormProps {
   targetLabel: string;
   isCreditor: boolean;
   today: IsoDate;
+  /** A dónde se envía. Con el enlace de un deudor lleva su token. */
+  apiUrl?: string;
   onSaved: () => void;
 }
 
@@ -57,9 +59,9 @@ function describeBalance(balance: number): string {
   return balance < 0 ? `Saldo a favor: ${formatMoney(-balance)}` : "Sin saldo pendiente";
 }
 
-async function send(body: FormData): Promise<ActionResult<unknown>> {
+async function send(apiUrl: string, body: FormData): Promise<ActionResult<unknown>> {
   try {
-    const response: Response = await fetch("/api/deposits", { method: "POST", body });
+    const response: Response = await fetch(apiUrl, { method: "POST", body });
     return (await response.json()) as ActionResult<unknown>;
   } catch {
     return { ok: false, message: NO_CONNECTION };
@@ -71,6 +73,7 @@ export function DepositForm({
   targetLabel,
   isCreditor,
   today,
+  apiUrl = "/api/deposits",
   onSaved,
 }: DepositFormProps): React.ReactElement {
   const id: string = useId();
@@ -120,7 +123,7 @@ export function DepositForm({
       body.set(name, value);
     }
     body.set("allowDuplicate", String(allowDuplicate));
-    const result: ActionResult<unknown> = await send(body);
+    const result: ActionResult<unknown> = await send(apiUrl, body);
     setProgress(null);
     if (result.ok) {
       onSaved();

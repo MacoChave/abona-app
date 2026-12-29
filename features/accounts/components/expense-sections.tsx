@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { createChargeAction, updateSharingAction, voidChargeAction } from "@/features/accounts/actions";
 import { Balance } from "@/features/accounts/components/balance";
 import { ConfirmAction } from "@/features/accounts/components/confirm-action";
+import { DebtorLinkButton } from "@/features/accounts/components/debtor-link";
 import { Form, FormDialog, MoneyField, TextField } from "@/features/accounts/components/form-parts";
 import {
   SharingFields,
@@ -74,7 +75,8 @@ export function ExpenseSections({ account, debtors }: ExpenseSectionsProps): Rea
             <li key={participant.id} className="flex items-center gap-4 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{participant.name}</p>
-                <p className="text-sm text-muted-foreground">{describeShare(account, participant)}</p>
+                <p className="mb-2 text-sm text-muted-foreground">{describeShare(account, participant)}</p>
+                <DebtorLinkButton accountId={account.id} accountName={account.name} participant={participant} />
               </div>
               <Balance balance={participant.balance} overdue={participant.overdue} />
             </li>

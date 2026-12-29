@@ -1,8 +1,20 @@
 import "server-only";
 import { Types, type QueryFilter } from "mongoose";
 import type { AccountType } from "@/features/accounts/constants";
-import { participantBalances, type Balance } from "@/features/accounts/queries";
-import type { DepositStatus, FileMimeType, Submitter } from "@/features/deposits/constants";
+import {
+  participantBalances,
+  participantNames,
+  toLoanView,
+  type Balance,
+  type LoanView,
+  type ParticipantTotals,
+} from "@/features/accounts/queries";
+import {
+  STATEMENT_DEPOSITS,
+  type DepositStatus,
+  type FileMimeType,
+  type Submitter,
+} from "@/features/deposits/constants";
 import { DepositError } from "@/features/deposits/errors";
 import type { ListDepositsFilters } from "@/features/deposits/schemas";
 import { duplicateConditions } from "@/features/deposits/service";
@@ -15,7 +27,8 @@ import {
 import { toIsoDate, type IsoDate } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { downloadFile } from "@/lib/drive/client";
-import { DepositModel, type DepositRecord } from "@/models/deposit";
+import { ChargeModel, type ChargeRecord } from "@/models/charge";
+import { DepositModel, type DepositFile, type DepositRecord } from "@/models/deposit";
 import { ParticipantModel, type ParticipantRecord } from "@/models/participant";
 import { SharedAccountModel, type SharedAccountRecord } from "@/models/shared-account";
 import { UserModel, type UserRecord } from "@/models/user";
@@ -76,24 +89,11 @@ async function toViews(deposits: readonly DepositRecord[], forCreditor: boolean)
     }).lean<ParticipantRecord[]>(),
     forCreditor ? duplicateIds(deposits) : new Set<string>(),
   ]);
-  const users: Pick<UserRecord, "_id" | "name">[] = await UserModel.find({
-    _id: { $in: participants.flatMap(({ userId }: ParticipantRecord) => userId ?? []) },
-  })
-    .select("name")
-    .lean<Pick<UserRecord, "_id" | "name">[]>();
-  const userNames: Map<string, string> = new Map(
-    users.map(({ _id, name }: Pick<UserRecord, "_id" | "name">): [string, string] => [_id.toString(), name]),
-  );
+  const debtorNames: Map<string, string> = await participantNames(participants);
   const accountNames: Map<string, string> = new Map(
     accounts.map(({ _id, name }: Pick<SharedAccountRecord, "_id" | "name">): [string, string] => [
       _id.toString(),
       name,
-    ]),
-  );
-  const debtorNames: Map<string, string> = new Map(
-    participants.map(({ _id, userId, displayName }: ParticipantRecord): [string, string] => [
-      _id.toString(),
-      userNames.get(userId?.toString() ?? "") ?? displayName,
     ]),
   );
   return deposits.map((deposit: DepositRecord): DepositView => {
@@ -184,6 +184,8 @@ export interface DebtorAccount extends Balance {
   creditorName: string;
   /** El Drive del acreedor está listo para recibir comprobantes. */
   canAttach: boolean;
+  /** Solo en préstamos. */
+  loan: LoanView | null;
 }
 
 /** Cuentas activas del deudor. Si ya salió de una, solo aparece mientras deba. */
@@ -200,10 +202,11 @@ export async function listDebtorAccounts(userId: string): Promise<DebtorAccount[
   const creditorIds: string[] = [
     ...new Set(accounts.map(({ creditorId }: SharedAccountRecord): string => creditorId.toString())),
   ];
-  const [balances, creditors, connections]: [
-    Map<string, Balance>,
+  const [balances, creditors, connections, installments]: [
+    Map<string, ParticipantTotals>,
     Pick<UserRecord, "_id" | "name">[],
     [string, DriveConnection][],
+    ChargeRecord[],
   ] = await Promise.all([
     participantBalances(accounts.map(({ _id }: SharedAccountRecord): Types.ObjectId => _id)),
     UserModel.find({ _id: { $in: creditorIds } })
@@ -212,6 +215,12 @@ export async function listDebtorAccounts(userId: string): Promise<DebtorAccount[
     Promise.all(
       creditorIds.map(async (id: string): Promise<[string, DriveConnection]> => [id, await getDriveConnection(id)]),
     ),
+    ChargeModel.find({
+      participantId: {
+        $in: participants.flatMap(({ _id, loan }: ParticipantRecord): Types.ObjectId[] => (loan ? [_id] : [])),
+      },
+      voided: false,
+    }).lean<ChargeRecord[]>(),
   ]);
   const drives: Map<string, DriveConnection> = new Map(connections);
 
@@ -221,7 +230,9 @@ export async function listDebtorAccounts(userId: string): Promise<DebtorAccount[
     );
     if (!participant) return [];
     const participantId: string = participant._id.toString();
-    const { balance, overdue }: Balance = balances.get(participantId) ?? { balance: 0, overdue: 0 };
+    const { balance, overdue, paid }: Pick<ParticipantTotals, "balance" | "overdue" | "paid"> = balances.get(
+      participantId,
+    ) ?? { balance: 0, overdue: 0, paid: 0 };
     if (participant.status !== "active" && balance <= 0) return [];
     const drive: DriveConnection | undefined = drives.get(account.creditorId.toString());
     return [
@@ -239,6 +250,7 @@ export async function listDebtorAccounts(userId: string): Promise<DebtorAccount[
             hasFolder: Boolean(account.driveFolderId),
             isMissing: account.driveFolderMissing ?? false,
           }),
+        loan: toLoanView(participant, installments, paid),
       },
     ];
   });
@@ -259,9 +271,27 @@ export async function listDebtorDeposits(userId: string): Promise<DepositView[]>
   return toViews(deposits, false);
 }
 
+/** Depósitos de un deudor en una cuenta, del más reciente al más antiguo. */
+export async function listParticipantDeposits(participantId: Types.ObjectId): Promise<DepositView[]> {
+  await connectDb();
+  const deposits: DepositRecord[] = await DepositModel.find({ participantId })
+    .sort({ _id: -1 })
+    .limit(STATEMENT_DEPOSITS)
+    .lean<DepositRecord[]>();
+  return toViews(deposits, false);
+}
+
 export interface ReceiptDownload {
   body: ReadableStream<Uint8Array> | null;
   mimeType: FileMimeType;
+}
+
+async function download(
+  creditorId: Types.ObjectId,
+  { driveFileId, mimeType }: DepositFile,
+): Promise<ReceiptDownload> {
+  const { body }: Response = await downloadFile(await getAccessToken(creditorId.toString()), driveFileId);
+  return { body, mimeType };
 }
 
 /** Comprobante para el acreedor de la cuenta o el deudor que pagó. Para otros, no existe. */
@@ -280,7 +310,18 @@ export async function openReceipt(
     roles.includes("deudor") &&
     (await ParticipantModel.exists({ _id: deposit.participantId, userId: id })) !== null;
   if (!isCreditor && !isDebtor) throw new DepositError("NOT_FOUND");
-  const accessToken: string = await getAccessToken(deposit.creditorId.toString());
-  const { body }: Response = await downloadFile(accessToken, deposit.file.driveFileId);
-  return { body, mimeType: deposit.file.mimeType };
+  return download(deposit.creditorId, deposit.file);
+}
+
+/** Comprobante desde el enlace de un deudor: solo los suyos en esa cuenta. */
+export async function openLinkReceipt(
+  participantId: Types.ObjectId,
+  depositId: string,
+): Promise<ReceiptDownload> {
+  await connectDb();
+  const deposit: DepositRecord | null = Types.ObjectId.isValid(depositId)
+    ? await DepositModel.findOne({ _id: depositId, participantId }).lean<DepositRecord>()
+    : null;
+  if (!deposit?.file) throw new DepositError("NOT_FOUND");
+  return download(deposit.creditorId, deposit.file);
 }

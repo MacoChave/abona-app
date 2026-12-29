@@ -47,3 +47,6 @@ export const BANKS: readonly string[] = [
   "Ficohsa",
   "Vivibanco",
 ];
+
+/** Tope de depósitos en el estado de cuenta de un deudor. */
+export const STATEMENT_DEPOSITS = 100;

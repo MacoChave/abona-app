@@ -1,4 +1,15 @@
-import { expect, test, type APIResponse, type Browser, type Locator, type Page, type Route } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import {
+  expect,
+  test,
+  type APIResponse,
+  type Browser,
+  type Download,
+  type Locator,
+  type Page,
+  type Response,
+  type Route,
+} from "@playwright/test";
 
 const PASSWORD: string = "una-clave-para-pruebas";
 
@@ -76,14 +87,14 @@ async function fakePicker(page: Page): Promise<void> {
 /** Deja una captura si SCREENSHOTS_DIR está definido. */
 async function shoot(page: Page, name: string): Promise<void> {
   const directory: string | undefined = process.env.SCREENSHOTS_DIR;
-  if (directory) await page.screenshot({ path: `${directory}/${name}.png`, fullPage: true });
+  if (directory) await page.screenshot({ path: `${directory}/${name}.png`, fullPage: true, animations: "disabled" });
 }
 
 async function newPage(browser: Browser): Promise<Page> {
   return (await browser.newContext()).newPage();
 }
 
-test("depósito con comprobante: del envío a la aprobación", async ({ browser }: { browser: Browser }): Promise<void> => {
+test("del registro al enlace del deudor", async ({ browser }: { browser: Browser }): Promise<void> => {
   const creditor: Page = await newPage(browser);
   const debtor: Page = await newPage(browser);
 
@@ -94,7 +105,7 @@ test("depósito con comprobante: del envío a la aprobación", async ({ browser 
     await creditor.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
     await creditor.getByLabel("Repite la contraseña").fill(PASSWORD);
     await creditor.getByRole("button", { name: "Crear cuenta" }).click();
-    await creditor.waitForURL("**/acreedor/cuentas");
+    await creditor.waitForURL("**/acreedor");
 
     await creditor.goto("/api/drive/callback?state=falso&code=x");
     await expect(creditor.getByText("No se pudo conectar con Google")).toBeVisible();
@@ -149,8 +160,7 @@ test("depósito con comprobante: del envío a la aprobación", async ({ browser 
   });
 
   await test.step("la deudora envía una foto de más de 4 MB", async (): Promise<void> => {
-    await debtor.goto("/deudor");
-    await debtor.getByRole("link", { name: /Cena de fin de año/ }).click();
+    await debtor.goto("/deudor/depositar");
     await debtor.getByRole("button", { name: "Enviar depósito" }).click();
     await expect(debtor.getByText("Elige la foto, captura o PDF")).toBeVisible();
     await debtor.reload();
@@ -235,5 +245,94 @@ test("depósito con comprobante: del envío a la aprobación", async ({ browser 
     await shoot(creditor, "cuenta-movil");
     await creditor.goto("/acreedor/drive");
     await shoot(creditor, "drive-movil");
+  });
+
+  await test.step("el resumen muestra el préstamo atrasado y descarga el CSV", async (): Promise<void> => {
+    await creditor.goto("/acreedor/cuentas/nueva");
+    await creditor.getByText("Préstamo a cuotas").click();
+    await creditor.getByLabel(/nombre/i).first().fill("Préstamo de la moto");
+    await creditor.getByLabel("Ana Deudora").check();
+    await creditor.getByLabel("Monto prestado").fill("1000");
+    await creditor.getByLabel("Entregado el").fill("2025-12-15");
+    await creditor.getByLabel("Cuotas", { exact: true }).fill("4");
+    await creditor.getByLabel("Primer vencimiento").fill("2026-01-15");
+    await creditor.getByRole("button", { name: "Crear cuenta" }).click();
+    await creditor.waitForURL(/\/acreedor\/cuentas\/[a-f\d]{24}$/);
+
+    await creditor.goto("/acreedor");
+    await expect(creditor.getByRole("heading", { name: "Deudores atrasados" })).toBeVisible();
+    await expect(creditor.getByText("4 cuotas de préstamo vencidas")).toBeVisible();
+    await shoot(creditor, "resumen-movil");
+    const [download]: [Download, void] = await Promise.all([
+      creditor.waitForEvent("download"),
+      creditor.getByRole("link", { name: "Descargar CSV" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^abona-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(await readFile(await download.path(), "utf8")).toContain("Préstamo de la moto,Préstamo a cuotas,Activa,Ana Deudora");
+  });
+
+  await test.step("la deudora ve el detalle de su préstamo", async (): Promise<void> => {
+    await debtor.goto("/deudor");
+    await shoot(debtor, "deudor-saldos-movil");
+    await debtor.getByRole("link", { name: /Préstamo de la moto/ }).click();
+    await expect(debtor.getByText("0 de 4 cuotas pagadas")).toBeVisible();
+    await shoot(debtor, "deudor-prestamo-movil");
+  });
+
+  const guest: Page = await newPage(browser);
+  let link: string = "";
+
+  async function openLinkDialog(): Promise<void> {
+    await creditor.goto("/acreedor/cuentas");
+    await creditor.getByRole("link", { name: /Cena de fin de año/ }).click();
+    await creditor.getByRole("button", { name: "Enlace de Ana Deudora" }).click();
+  }
+
+  await test.step("con el enlace y sin sesión se envía un comprobante", async (): Promise<void> => {
+    await openLinkDialog();
+    link = await creditor.getByLabel("Enlace del deudor").inputValue();
+    await shoot(creditor, "compartir-enlace-movil");
+
+    const response: Response | null = await guest.goto(link);
+    expect(response?.headers()).toMatchObject({
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow",
+    });
+    expect(response?.headers()["cache-control"]).toContain("no-store");
+    await expect(guest.getByRole("heading", { name: "Cena de fin de año" })).toBeVisible();
+    await guest.getByRole("button", { name: "Registrar un depósito" }).click();
+    const dialog: Locator = guest.getByRole("dialog");
+    await dialog.getByLabel("Foto, captura o PDF").setInputFiles({
+      name: "captura.png",
+      mimeType: "image/png",
+      buffer: await guest.screenshot(),
+    });
+    await dialog.getByLabel("Monto").fill("25");
+    await dialog.getByRole("button", { name: "Enviar depósito" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(guest.getByText("Pendiente", { exact: true })).toBeVisible();
+    await shoot(guest, "enlace-movil");
+    await guest.getByRole("button", { name: "Ver comprobante" }).first().click();
+    const image: Locator = guest.getByRole("img", { name: "Comprobante del depósito" });
+    await expect
+      .poll((): Promise<number> => image.evaluate((node: Element): number => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+  });
+
+  await test.step("al cambiar el enlace, el anterior deja de servir", async (): Promise<void> => {
+    await creditor.getByRole("button", { name: "Cambiar enlace" }).click();
+    await creditor.getByRole("alertdialog").getByRole("button", { name: "Cambiar" }).click();
+    await expect(creditor.getByLabel("Enlace del deudor")).not.toHaveValue(link);
+    await guest.reload();
+    await expect(guest.getByText("Este enlace ya no sirve")).toBeVisible();
+    link = await creditor.getByLabel("Enlace del deudor").inputValue();
+    await guest.goto(link);
+    await expect(guest.getByRole("heading", { name: "Cena de fin de año" })).toBeVisible();
+
+    await creditor.getByRole("button", { name: "Desactivar" }).click();
+    await creditor.getByRole("alertdialog").getByRole("button", { name: "Desactivar" }).click();
+    await expect(creditor.getByRole("button", { name: "Activar enlace" })).toBeVisible();
+    await guest.reload();
+    await expect(guest.getByText("Este enlace ya no sirve")).toBeVisible();
   });
 });

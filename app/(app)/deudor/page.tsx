@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Figure } from "@/components/layout/figure";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Balance } from "@/features/accounts/components/balance";
+import { LoanProgress } from "@/features/accounts/components/loan-progress";
+import { totalOwed, type Balance as BalanceValue } from "@/features/accounts/queries";
 import { DepositList } from "@/features/deposits/components/deposit-list";
 import {
   listDebtorAccounts,
@@ -11,16 +14,19 @@ import {
   type DepositView,
 } from "@/features/deposits/queries";
 import { requireRole, type CurrentUser } from "@/lib/auth/session";
+import { formatMoney } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Mis saldos" };
 
-/** Saldos y estado de los depósitos. El detalle de cargos y cuotas llega en la fase 4. */
+/** Saldos y estado de los depósitos. Cada cuenta lleva a sus cargos o cuotas. */
 export default async function DeudorPage(): Promise<React.ReactElement> {
   const debtor: CurrentUser = await requireRole("deudor");
   const [accounts, deposits]: [DebtorAccount[], DepositView[]] = await Promise.all([
     listDebtorAccounts(debtor.id),
     listDebtorDeposits(debtor.id),
   ]);
+
+  const total: BalanceValue = totalOwed(accounts);
 
   return (
     <>
@@ -31,17 +37,24 @@ export default async function DeudorPage(): Promise<React.ReactElement> {
           </Button>
         ) : null}
       </PageHeader>
+      {accounts.length > 1 ? (
+        <dl className="flex gap-10">
+          <Figure label="Debes en total" value={formatMoney(total.balance)} />
+          {total.overdue > 0 ? <Figure label="Vencido" value={formatMoney(total.overdue)} isAlert /> : null}
+        </dl>
+      ) : null}
       {accounts.length > 0 ? (
         <ul className="divide-y rounded-lg border bg-card">
           {accounts.map((account: DebtorAccount): React.ReactElement => (
             <li key={account.participantId}>
               <Link
-                href={`/deudor/depositar?cuenta=${account.participantId}`}
+                href={`/deudor/cuentas/${account.participantId}`}
                 className="flex items-center gap-4 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{account.name}</p>
                   <p className="truncate text-sm text-muted-foreground">{account.creditorName}</p>
+                  {account.loan ? <LoanProgress loan={account.loan} className="pt-1" /> : null}
                 </div>
                 <Balance balance={account.balance} overdue={account.overdue} />
               </Link>
