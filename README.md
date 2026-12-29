@@ -44,6 +44,16 @@ docker compose run --rm --build cli npm run charges:generate
 
 Se puede repetir sin duplicar cargos, y recupera los meses que se hayan saltado.
 
+## Enlace del deudor
+
+En el detalle de cada cuenta, el botón **Enlace** de cada deudor da una dirección `/r/[token]` para copiar o compartir. Quien la abre ve el saldo, los cargos o cuotas y los depósitos de ese deudor en esa cuenta, y puede enviar depósitos sin contraseña. Desde ahí el acreedor puede cambiarla por otra o desactivarla, y la anterior deja de servir de inmediato. También deja de servir si un admin desactiva al deudor.
+
+Requiere `LINK_SIGNING_SECRET`. Los enlaces usan siempre `BETTER_AUTH_URL`.
+
+## Resumen y CSV
+
+`/acreedor` suma las cuentas activas: por cobrar, cobrado en el mes, vencido y préstamos por recuperar. El CSV (`/api/reports/accounts.csv`) trae una fila por deudor y cuenta, con las archivadas.
+
 ## Google Drive
 
 Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guardan ahí, en una carpeta por cuenta. En cada cuenta, el acreedor pega el enlace de su carpeta; la carpeta debe ser de su propio Google Drive y distinta en cada cuenta. La aplicación usa el permiso `drive.file`, así que la primera vez Google le pide elegir esa carpeta para darle acceso.
@@ -66,7 +76,7 @@ docker compose run --rm --build test
 
 Corre lint, tipos y Vitest contra `mongo-test`, un MongoDB aparte con los datos en memoria. No usa la base de la aplicación. Al terminar, `docker compose stop mongo-test` lo detiene.
 
-El flujo de depósitos se prueba en un navegador contra la aplicación compilada, con un Google simulado:
+El flujo de depósitos, enlaces y resúmenes se prueba en un navegador contra la aplicación compilada, con un Google simulado:
 
 ```bash
 docker compose run --rm --build e2e

@@ -7,6 +7,7 @@ import {
   createAccountSchema,
   createChargeSchema,
   participantIdSchema,
+  setLinkEnabledSchema,
   updateAccountSchema,
   updateSharingSchema,
   voidChargeSchema,
@@ -16,6 +17,7 @@ import {
   type CreateAccountInput,
   type CreateChargeInput,
   type ParticipantIdInput,
+  type SetLinkEnabledInput,
   type UpdateAccountInput,
   type UpdateSharingInput,
   type VoidChargeInput,
@@ -29,6 +31,8 @@ import {
   deleteAccount,
   removeLoan,
   restoreAccount,
+  rotateLink,
+  setLinkEnabled,
   updateAccount,
   updateSharing,
   voidCharge,
@@ -90,4 +94,12 @@ export async function removeLoanAction(input: ParticipantIdInput): Promise<Actio
   return runAction("acreedor", participantIdSchema, input, (actorId: string, data: ParticipantIdInput) =>
     removeLoan(actorId, data.accountId, data.participantId),
   );
+}
+
+export async function rotateLinkAction(input: ParticipantIdInput): Promise<ActionResult<void>> {
+  return runAction("acreedor", participantIdSchema, input, rotateLink);
+}
+
+export async function setLinkEnabledAction(input: SetLinkEnabledInput): Promise<ActionResult<void>> {
+  return runAction("acreedor", setLinkEnabledSchema, input, setLinkEnabled);
 }

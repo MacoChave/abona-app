@@ -11,6 +11,8 @@ interface DepositListProps {
   view: "creditor" | "debtor";
   /** Falso dentro del detalle de una cuenta, donde repetir su nombre sobra. */
   showAccount?: boolean;
+  /** Ruta de los depósitos. Con el enlace de un deudor lleva su token. */
+  apiUrl?: string;
 }
 
 function details({ paidAt, bank, reference }: DepositView): string {
@@ -19,7 +21,12 @@ function details({ paidAt, bank, reference }: DepositView): string {
     .join(" · ");
 }
 
-export function DepositList({ deposits, view, showAccount = true }: DepositListProps): React.ReactElement {
+export function DepositList({
+  deposits,
+  view,
+  showAccount = true,
+  apiUrl = "/api/deposits",
+}: DepositListProps): React.ReactElement {
   const isCreditor: boolean = view === "creditor";
   return (
     <ul className="divide-y rounded-lg border bg-card">
@@ -27,7 +34,9 @@ export function DepositList({ deposits, view, showAccount = true }: DepositListP
         <li key={deposit.id} className="space-y-3 px-4 py-3">
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{isCreditor ? deposit.debtorName : deposit.accountName}</p>
+              {isCreditor || showAccount ? (
+                <p className="truncate font-medium">{isCreditor ? deposit.debtorName : deposit.accountName}</p>
+              ) : null}
               {isCreditor && showAccount ? (
                 <p className="truncate text-sm text-muted-foreground">{deposit.accountName}</p>
               ) : null}
@@ -48,7 +57,7 @@ export function DepositList({ deposits, view, showAccount = true }: DepositListP
             <div className="flex flex-wrap items-center gap-2">
               {deposit.file ? (
                 <ReceiptLink
-                  depositId={deposit.id}
+                  url={`${apiUrl}/${deposit.id}/file`}
                   isImage={deposit.file.isImage}
                   description={`${formatMoney(deposit.amount)} · ${details(deposit)}`}
                 />

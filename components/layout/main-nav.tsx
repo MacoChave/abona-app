@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChartColumnIcon,
   HistoryIcon,
   InboxIcon,
   ReceiptTextIcon,
@@ -15,6 +16,7 @@ import { currentNavHref, type NavIcon, type NavItem } from "@/lib/auth/permissio
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
+  summary: ChartColumnIcon,
   users: UsersIcon,
   history: HistoryIcon,
   wallet: WalletIcon,
@@ -32,12 +34,12 @@ export function MainNav({ items }: { items: NavItem[] }): React.ReactElement {
       aria-label="Principal"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:static md:border-0 md:bg-transparent md:pb-0"
     >
-      <ul className="flex md:gap-1">
+      <ul className="flex overflow-x-auto md:gap-1">
         {items.map((item: NavItem): React.ReactElement => {
           const Icon: LucideIcon = ICONS[item.icon];
           const isCurrent: boolean = item.href === currentHref;
           return (
-            <li key={item.href} className="flex-1 md:flex-none">
+            <li key={item.href} className="min-w-16 flex-1 md:min-w-0 md:flex-none">
               <Link
                 href={item.href}
                 aria-current={isCurrent ? "page" : undefined}

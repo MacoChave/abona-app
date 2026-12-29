@@ -34,6 +34,9 @@ export const ACCOUNT_AUDIT_ACTIONS = [
   "account.charge_created",
   "account.charge_voided",
   "account.folder_changed",
+  "account.link_rotated",
+  "account.link_enabled",
+  "account.link_disabled",
 ] as const;
 export type AccountAuditAction = (typeof ACCOUNT_AUDIT_ACTIONS)[number];
 

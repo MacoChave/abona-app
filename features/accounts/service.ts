@@ -25,10 +25,13 @@ import type {
   CreateChargeData,
   CreateExpenseData,
   LoanData,
+  ParticipantIdInput,
+  SetLinkEnabledInput,
   SharingData,
   UpdateAccountData,
   UpdateSharingData,
 } from "@/features/accounts/schemas";
+import type { AccountAuditAction } from "@/features/audit/constants";
 import { recordAccountEvent } from "@/features/audit/service";
 import { fromIsoDate, periodOf, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
 import { withTransaction } from "@/lib/db";
@@ -680,4 +683,55 @@ export async function removeLoan(
       session,
     );
   });
+}
+
+/** Cambia el enlace de un deudor, también en cuentas archivadas: quitar un acceso siempre se puede. */
+async function changeLink(
+  creditorId: string,
+  { accountId, participantId }: ParticipantIdInput,
+  action: AccountAuditAction,
+  toUpdate: (participant: ParticipantRecord) => Partial<ParticipantRecord>,
+): Promise<void> {
+  await withTransaction(async (session: ClientSession): Promise<void> => {
+    const { _id }: SharedAccountRecord = await lockAccount(creditorId, accountId, session, true);
+    const participant: ParticipantRecord | null = await ParticipantModel.findOne({
+      _id: participantId,
+      accountId: _id,
+    })
+      .session(session)
+      .lean<ParticipantRecord>();
+    if (!participant) throw new AccountError("PARTICIPANT_NOT_FOUND");
+    await ParticipantModel.updateOne(
+      { _id: participant._id },
+      { $set: toUpdate(participant) },
+      { session },
+    );
+    await recordAccountEvent(
+      { actorId: creditorId, action, accountId: _id, meta: { participantId: participant._id } },
+      session,
+    );
+  });
+}
+
+/** El enlace anterior deja de servir de inmediato. */
+export async function rotateLink(creditorId: string, data: ParticipantIdInput): Promise<void> {
+  await changeLink(
+    creditorId,
+    data,
+    "account.link_rotated",
+    // No es $inc: en los registros de la fase 2, sin versión, dejaría 1 y el enlace no cambiaría.
+    ({ linkVersion }: ParticipantRecord): Partial<ParticipantRecord> => ({ linkVersion: (linkVersion ?? 1) + 1 }),
+  );
+}
+
+export async function setLinkEnabled(
+  creditorId: string,
+  { isEnabled, ...target }: SetLinkEnabledInput,
+): Promise<void> {
+  await changeLink(
+    creditorId,
+    target,
+    isEnabled ? "account.link_enabled" : "account.link_disabled",
+    (): Partial<ParticipantRecord> => ({ linkEnabled: isEnabled }),
+  );
 }

@@ -27,15 +27,15 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
-      {
-        // La URL contiene un token de un solo uso: no debe salir ni indexarse.
-        source: "/acceso/:path*",
+      // La URL contiene un token: no debe salir, indexarse ni guardarse en cachés.
+      ...["/acceso/:path*", "/r/:path*", "/api/r/:path*"].map((source: string) => ({
+        source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
-      },
+      })),
     ];
   },
 };

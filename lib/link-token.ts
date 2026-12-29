@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { connectDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { ParticipantModel, type ParticipantRecord } from "@/models/participant";
+import { UserModel } from "@/models/user";
 
 type LinkOwner = Pick<ParticipantRecord, "_id" | "linkVersion">;
 
@@ -19,7 +20,13 @@ export function createLinkToken(participant: LinkOwner): string | null {
   return secret ? `${participant._id.toString()}.${sign(participant, secret)}` : null;
 }
 
-/** null si el enlace no es válido, se revocó o está desactivado. */
+/** Dirección completa del enlace. null si falta LINK_SIGNING_SECRET. */
+export function createLinkUrl(participant: LinkOwner): string | null {
+  const token: string | null = createLinkToken(participant);
+  return token ? new URL(`/r/${token}`, getEnv().BETTER_AUTH_URL).toString() : null;
+}
+
+/** null si el enlace no es válido, se revocó o está desactivado, o si el usuario del deudor lo está. */
 export async function findLinkParticipant(token: string): Promise<ParticipantRecord | null> {
   const secret: string | undefined = getEnv().LINK_SIGNING_SECRET;
   const [id = "", signature = ""]: string[] = token.split(".");
@@ -31,7 +38,9 @@ export async function findLinkParticipant(token: string): Promise<ParticipantRec
   if (!participant || participant.linkEnabled === false) return null;
   const expected: Buffer = Buffer.from(sign(participant, secret));
   const received: Buffer = Buffer.from(signature);
-  return expected.length === received.length && timingSafeEqual(expected, received)
-    ? participant
-    : null;
+  if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+  const isDisabled: boolean =
+    participant.userId !== undefined &&
+    (await UserModel.exists({ _id: participant.userId, status: "disabled" })) !== null;
+  return isDisabled ? null : participant;
 }

@@ -204,6 +204,9 @@ export type AddLoanData = z.output<typeof addLoanSchema>;
 export const participantIdSchema = accountIdSchema.extend({ participantId: userIdSchema });
 export type ParticipantIdInput = z.input<typeof participantIdSchema>;
 
+export const setLinkEnabledSchema = participantIdSchema.extend({ isEnabled: z.boolean() });
+export type SetLinkEnabledInput = z.input<typeof setLinkEnabledSchema>;
+
 export const changePlanSchema = participantIdSchema.extend(planShape);
 export type ChangePlanInput = z.input<typeof changePlanSchema>;
 export type ChangePlanData = z.output<typeof changePlanSchema>;

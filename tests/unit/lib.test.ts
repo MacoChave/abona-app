@@ -22,6 +22,7 @@ describe("permisos de navegación", (): void => {
       (item: NavItem): string => item.href,
     );
     expect(hrefs).toEqual([
+      "/acreedor",
       "/acreedor/cuentas",
       "/acreedor/depositos",
       "/acreedor/deudores",
@@ -34,6 +35,8 @@ describe("permisos de navegación", (): void => {
     const items: NavItem[] = navItemsFor(["acreedor"]);
     expect(currentNavHref(items, "/acreedor/cuentas/nueva")).toBe("/acreedor/cuentas");
     expect(currentNavHref(items, "/acreedor/deudores/nuevo")).toBe("/acreedor/deudores");
+    expect(currentNavHref(items, "/acreedor")).toBe("/acreedor");
+    expect(currentNavHref(items, "/acreedor/drive")).toBeUndefined();
     expect(currentNavHref(items, "/acreedores")).toBeUndefined();
   });
 

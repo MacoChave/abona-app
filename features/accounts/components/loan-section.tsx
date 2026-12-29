@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { addLoanAction, changePlanAction, removeLoanAction } from "@/features/accounts/actions";
 import { Balance } from "@/features/accounts/components/balance";
 import { ConfirmAction } from "@/features/accounts/components/confirm-action";
+import { DebtorLinkButton } from "@/features/accounts/components/debtor-link";
 import { Form, FormDialog } from "@/features/accounts/components/form-parts";
 import {
   defaultLoan,
@@ -18,13 +19,9 @@ import {
   type LoanValue,
   type PlanValue,
 } from "@/features/accounts/components/loan-fields";
+import { InstallmentList, LoanProgress } from "@/features/accounts/components/loan-progress";
 import type { DebtorChoice } from "@/features/accounts/components/sharing-fields";
-import {
-  FREQUENCY_LABELS,
-  INSTALLMENT_STATUS_LABELS,
-  type InstallmentStatus,
-} from "@/features/accounts/constants";
-import type { AccountDetail, InstallmentView, LoanView, ParticipantView } from "@/features/accounts/queries";
+import type { AccountDetail, LoanView, ParticipantView } from "@/features/accounts/queries";
 import {
   addLoanSchema,
   changePlanSchema,
@@ -35,14 +32,6 @@ import type { ActionResult } from "@/lib/action-result";
 import { formatDate, type IsoDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { useSubmit, type Submit } from "@/lib/use-submit";
-import { cn } from "@/lib/utils";
-
-const STATUS_CLASSES: Record<InstallmentStatus, string> = {
-  paid: "text-primary",
-  partial: "text-foreground",
-  pending: "text-muted-foreground",
-  overdue: "text-destructive",
-};
 
 interface LoanSectionProps {
   account: AccountDetail;
@@ -76,6 +65,7 @@ export function LoanSection({ account, available, today }: LoanSectionProps): Re
               <LoanCard
                 key={participant.id}
                 accountId={account.id}
+                accountName={account.name}
                 participant={participant}
                 loan={participant.loan}
                 today={today}
@@ -95,20 +85,21 @@ export function LoanSection({ account, available, today }: LoanSectionProps): Re
 
 interface LoanCardProps {
   accountId: string;
+  accountName: string;
   participant: ParticipantView;
   loan: LoanView;
   today: IsoDate;
   isEditable: boolean;
 }
 
-function LoanCard({ accountId, participant, loan, today, isEditable }: LoanCardProps): React.ReactElement {
-  const { installments }: LoanView = loan;
-  const paidCount: number = installments.filter(
-    ({ status }: InstallmentView): boolean => status === "paid",
-  ).length;
-  const next: InstallmentView | undefined = installments.find(
-    ({ status }: InstallmentView): boolean => status !== "paid",
-  );
+function LoanCard({
+  accountId,
+  accountName,
+  participant,
+  loan,
+  today,
+  isEditable,
+}: LoanCardProps): React.ReactElement {
   return (
     <li className="rounded-lg border bg-card">
       <div className="flex items-start gap-4 px-4 pt-3">
@@ -120,56 +111,38 @@ function LoanCard({ accountId, participant, loan, today, isEditable }: LoanCardP
         </div>
         <Balance balance={participant.balance} overdue={participant.overdue} />
       </div>
-      <p className="px-4 pt-2 text-sm">
-        {paidCount} de {installments.length} cuotas pagadas · {FREQUENCY_LABELS[loan.frequency]}
-        {next ? (
-          <span className="block text-muted-foreground">
-            {next.status === "overdue" ? "Cuota atrasada" : "Próxima cuota"}: {formatMoney(next.amount - next.paid)} el{" "}
-            {formatDate(next.dueDate)}
-          </span>
-        ) : null}
-      </p>
+      <LoanProgress loan={loan} className="px-4 pt-2" />
       <details className="group">
         <summary className="mt-1 flex min-h-11 cursor-pointer list-none items-center px-4 text-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
           <span className="group-open:hidden">Ver cuotas</span>
           <span className="hidden group-open:inline">Ocultar cuotas</span>
         </summary>
-        <ol className="divide-y border-t">
-          {installments.map((item: InstallmentView): React.ReactElement => (
-            <li key={item.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-              <span className="w-7 text-muted-foreground tabular-nums">{item.number}</span>
-              <span className="flex-1">{formatDate(item.dueDate)}</span>
-              <span className={cn(STATUS_CLASSES[item.status])}>
-                {INSTALLMENT_STATUS_LABELS[item.status]}
-              </span>
-              <span className="w-24 text-right tabular-nums">{formatMoney(item.amount)}</span>
-            </li>
-          ))}
-        </ol>
+        <InstallmentList installments={loan.installments} className="border-t" />
       </details>
-      {isEditable ? (
-        <div className="flex flex-wrap gap-2 border-t px-4 py-3">
-          {participant.balance > 0 ? (
-            <FormDialog
-              trigger={
-                <Button variant="outline" size="sm">
-                  Cambiar plan
-                </Button>
-              }
-              title={`Cambiar plan de ${participant.name}`}
-              description={`Se anulan las cuotas sin pagos y se crean nuevas por ${formatMoney(participant.balance)}. Lo ya abonado se conserva.`}
-            >
-              {(close: () => void): React.ReactNode => (
-                <ChangePlanForm
-                  accountId={accountId}
-                  participant={participant}
-                  loan={loan}
-                  today={today}
-                  onSaved={close}
-                />
-              )}
-            </FormDialog>
-          ) : null}
+      <div className="flex flex-wrap gap-2 border-t px-4 py-3">
+        <DebtorLinkButton accountId={accountId} accountName={accountName} participant={participant} />
+        {isEditable && participant.balance > 0 ? (
+          <FormDialog
+            trigger={
+              <Button variant="outline" size="sm">
+                Cambiar plan
+              </Button>
+            }
+            title={`Cambiar plan de ${participant.name}`}
+            description={`Se anulan las cuotas sin pagos y se crean nuevas por ${formatMoney(participant.balance)}. Lo ya abonado se conserva.`}
+          >
+            {(close: () => void): React.ReactNode => (
+              <ChangePlanForm
+                accountId={accountId}
+                participant={participant}
+                loan={loan}
+                today={today}
+                onSaved={close}
+              />
+            )}
+          </FormDialog>
+        ) : null}
+        {isEditable ? (
           <ConfirmAction
             trigger={
               <Button variant="ghost" size="sm">
@@ -188,8 +161,8 @@ function LoanCard({ accountId, participant, loan, today, isEditable }: LoanCardP
             }
             successMessage="Deudor quitado"
           />
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </li>
   );
 }

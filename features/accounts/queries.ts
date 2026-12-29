@@ -12,6 +12,7 @@ import { allocatePayments, installmentStatus, sum } from "@/features/accounts/ru
 import type { ListAccountsFilters } from "@/features/accounts/schemas";
 import { fromIsoDate, toIsoDate, type IsoDate, type Period } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
+import { createLinkUrl } from "@/lib/link-token";
 import { toSearchRegex } from "@/lib/search";
 import { ChargeModel, type ChargeRecord } from "@/models/charge";
 import { DepositModel } from "@/models/deposit";
@@ -26,6 +27,14 @@ export interface Balance {
   balance: number;
   /** Parte del saldo que ya venció. */
   overdue: number;
+}
+
+export interface ParticipantTotals extends Balance {
+  accountId: string;
+  /** Cargos vigentes. */
+  charged: number;
+  /** Depósitos aprobados. */
+  paid: number;
 }
 
 export interface AccountListItem extends Balance {
@@ -52,7 +61,7 @@ interface ChargeTotals {
 /** Saldo por deudor. Lo abonado cubre primero lo más antiguo, es decir, lo vencido. */
 export async function participantBalances(
   accountIds: readonly Types.ObjectId[],
-): Promise<Map<string, Balance & { accountId: string }>> {
+): Promise<Map<string, ParticipantTotals>> {
   const startOfToday: Date = fromIsoDate(toIsoDate(new Date()));
   const participants: Pick<ParticipantRecord, "_id" | "accountId">[] = await ParticipantModel.find({
     accountId: { $in: accountIds },
@@ -89,7 +98,7 @@ export async function participantBalances(
       ({
         _id,
         accountId,
-      }: Pick<ParticipantRecord, "_id" | "accountId">): [string, Balance & { accountId: string }] => {
+      }: Pick<ParticipantRecord, "_id" | "accountId">): [string, ParticipantTotals] => {
         const id: string = _id.toString();
         const { charged, due }: Pick<ChargeTotals, "charged" | "due"> = charges.get(id) ?? {
           charged: 0,
@@ -100,6 +109,8 @@ export async function participantBalances(
           id,
           {
             accountId: accountId.toString(),
+            charged,
+            paid: paidTotal,
             balance: charged - paidTotal,
             overdue: Math.max(0, due - paidTotal),
           },
@@ -110,7 +121,7 @@ export async function participantBalances(
 }
 
 /** El saldo a favor de un deudor no reduce lo que deben los demás. */
-function totalOwed(balances: readonly Balance[]): Balance {
+export function totalOwed(balances: readonly Balance[]): Balance {
   return {
     balance: sum(balances.map(({ balance }: Balance): number => Math.max(0, balance))),
     overdue: sum(balances.map(({ overdue }: Balance): number => overdue)),
@@ -139,7 +150,7 @@ export async function listAccounts(
 
   const ids: Types.ObjectId[] = accounts.map(({ _id }: SharedAccountRecord): Types.ObjectId => _id);
   const [balances, participants]: [
-    Map<string, Balance & { accountId: string }>,
+    Map<string, ParticipantTotals>,
     Pick<ParticipantRecord, "accountId">[],
   ] = await Promise.all([
     participantBalances(ids),
@@ -164,7 +175,7 @@ export async function listAccounts(
         ).length,
         ...totalOwed(
           [...balances.values()].filter(
-            (item: { accountId: string }): boolean => item.accountId === id,
+            (item: ParticipantTotals): boolean => item.accountId === id,
           ),
         ),
       };
@@ -195,6 +206,14 @@ export interface ParticipantView extends Balance {
   isActive: boolean;
   share: number | null;
   loan: LoanView | null;
+  link: DebtorLink;
+}
+
+/** Enlace con el que el deudor ve esta cuenta sin iniciar sesión. */
+export interface DebtorLink {
+  isEnabled: boolean;
+  /** null si está desactivado o si falta LINK_SIGNING_SECRET. */
+  url: string | null;
 }
 
 export interface ChargeGroupView {
@@ -255,6 +274,24 @@ function toInstallments(charges: readonly ChargeRecord[], paid: number): Install
   });
 }
 
+/** null si el deudor no tiene préstamo. `charges` puede traer los de otros deudores. */
+export function toLoanView(
+  { _id, loan }: Pick<ParticipantRecord, "_id" | "loan">,
+  charges: readonly ChargeRecord[],
+  paid: number,
+): LoanView | null {
+  if (!loan) return null;
+  return {
+    principal: loan.principal,
+    frequency: loan.frequency,
+    disbursedAt: toIsoDate(loan.disbursedAt),
+    installments: toInstallments(
+      charges.filter(({ participantId }: ChargeRecord): boolean => participantId.equals(_id)),
+      paid,
+    ),
+  };
+}
+
 function toChargeGroups(
   charges: readonly ChargeRecord[],
   names: ReadonlyMap<string, string>,
@@ -283,6 +320,32 @@ function toChargeGroups(
   return [...groups.values()];
 }
 
+/** Nombre actual por deudor: el de su usuario o, si no tiene, el que se guardó en la cuenta. */
+export async function participantNames(
+  participants: readonly Pick<ParticipantRecord, "_id" | "userId" | "displayName">[],
+): Promise<Map<string, string>> {
+  const users: Pick<UserRecord, "_id" | "name">[] = await UserModel.find({
+    _id: { $in: participants.flatMap(({ userId }: Pick<ParticipantRecord, "userId">) => userId ?? []) },
+  })
+    .select("name")
+    .lean<Pick<UserRecord, "_id" | "name">[]>();
+  const userNames: Map<string, string> = new Map(
+    users.map(({ _id, name }: Pick<UserRecord, "_id" | "name">): [string, string] => [_id.toString(), name]),
+  );
+  return new Map(
+    participants.map(
+      ({
+        _id,
+        userId,
+        displayName,
+      }: Pick<ParticipantRecord, "_id" | "userId" | "displayName">): [string, string] => [
+        _id.toString(),
+        userNames.get(userId?.toString() ?? "") ?? displayName,
+      ],
+    ),
+  );
+}
+
 /** null si la cuenta no existe o es de otro acreedor. */
 export async function getAccountDetail(
   creditorId: string,
@@ -299,7 +362,7 @@ export async function getAccountDetail(
   const [participants, charges, balances, anyDeposit]: [
     ParticipantRecord[],
     ChargeRecord[],
-    Map<string, Balance & { accountId: string }>,
+    Map<string, ParticipantTotals>,
     object | null,
   ] = await Promise.all([
     ParticipantModel.find({ accountId: account._id })
@@ -312,43 +375,22 @@ export async function getAccountDetail(
     participantBalances([account._id]),
     DepositModel.exists({ accountId: account._id }),
   ]);
-  const ids: Types.ObjectId[] = participants.map(({ _id }: ParticipantRecord): Types.ObjectId => _id);
-  const [paid, users]: [Map<string, number>, UserRecord[]] = await Promise.all([
-    approvedTotals(ids),
-    UserModel.find({
-      _id: { $in: participants.flatMap(({ userId }: ParticipantRecord) => userId ?? []) },
-    })
-      .select("name")
-      .lean<UserRecord[]>(),
-  ]);
-  const userNames: Map<string, string> = new Map(
-    users.map(({ _id, name }: UserRecord): [string, string] => [_id.toString(), name]),
-  );
+  const names: Map<string, string> = await participantNames(participants);
 
   const views: ParticipantView[] = participants.map((item: ParticipantRecord): ParticipantView => {
     const id: string = item._id.toString();
     const { balance, overdue }: Balance = balances.get(id) ?? { balance: 0, overdue: 0 };
+    const isEnabled: boolean = item.linkEnabled !== false;
     return {
       id,
       userId: item.userId?.toString() ?? null,
-      name: userNames.get(item.userId?.toString() ?? "") ?? item.displayName,
+      name: names.get(id) ?? item.displayName,
       isActive: item.status === "active",
       balance,
       overdue,
       share: item.share ?? null,
-      loan: item.loan
-        ? {
-            principal: item.loan.principal,
-            frequency: item.loan.frequency,
-            disbursedAt: toIsoDate(item.loan.disbursedAt),
-            installments: toInstallments(
-              charges.filter(({ participantId }: ChargeRecord): boolean =>
-                participantId.equals(item._id),
-              ),
-              paid.get(id) ?? 0,
-            ),
-          }
-        : null,
+      loan: toLoanView(item, charges, balances.get(id)?.paid ?? 0),
+      link: { isEnabled, url: isEnabled ? createLinkUrl(item) : null },
     };
   });
 
