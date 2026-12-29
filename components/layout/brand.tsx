@@ -1,6 +1,12 @@
 import { cn } from "@/lib/utils";
 
-export function Brand({ className }: { className?: string }): React.ReactElement {
+interface BrandProps {
+  className?: string;
+  /** Oculta el nombre visible hasta `lg`; queda como texto accesible. */
+  compact?: boolean;
+}
+
+export function Brand({ className, compact = false }: BrandProps): React.ReactElement {
   return (
     <span className={cn("inline-flex items-center gap-2 font-semibold", className)}>
       <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
@@ -13,7 +19,7 @@ export function Brand({ className }: { className?: string }): React.ReactElement
         />
         <circle cx="21.5" cy="21.5" r="2.5" fill="#f2b84b" />
       </svg>
-      Abona
+      <span className={cn(compact && "sr-only lg:not-sr-only")}>Abona</span>
     </span>
   );
 }

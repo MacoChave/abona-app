@@ -258,8 +258,8 @@ function EditUser({
           });
           return parsed.success ? null : toFieldErrors(parsed.error);
         }}
-        save={({ name, phone, roles }: UserFormValues): Promise<ActionResult<UserListItem>> =>
-          updateUserAction({ id: user.id, name, phone, roles })
+        save={({ name, email, phone, roles }: UserFormValues): Promise<ActionResult<UserListItem>> =>
+          updateUserAction({ id: user.id, name, email, phone, roles })
         }
         onSaved={(): void => {
           toast.success("Cambios guardados");
