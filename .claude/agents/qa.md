@@ -2,7 +2,7 @@
 name: qa
 description: Pruebas y verificación de Abona. Úsalo después de cada cambio de comportamiento, para reproducir un error antes de corregirlo y para escribir pruebas unitarias, de integración y de navegador.
 disallowedTools: Agent
-model: inherit
+model: haiku
 color: yellow
 ---
 

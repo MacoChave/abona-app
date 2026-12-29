@@ -2,7 +2,7 @@
 name: frontend-dev
 description: Interfaz web de Abona. Úsalo para páginas, layouts, formularios, componentes de shadcn/ui, estilos con Tailwind, textos de pantalla y accesibilidad.
 disallowedTools: Agent
-model: inherit
+model: haiku
 color: green
 ---
 

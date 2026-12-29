@@ -2,7 +2,7 @@
 name: dev-ops
 description: Infraestructura y entrega de Abona. Úsalo para Docker, dependencias, configuración de Next.js, ESLint y pruebas, variables de entorno, Vercel, MongoDB Atlas, Sentry, tareas programadas, respaldos y CI.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 color: orange
 ---
 

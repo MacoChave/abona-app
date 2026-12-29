@@ -2,7 +2,7 @@
 name: app-dev
 description: Abona como aplicación instalada en el teléfono (PWA). Úsalo para el service worker, el manifest, la instalación en Android y iPhone, el modo sin conexión, compartir archivos hacia la aplicación y notificaciones.
 disallowedTools: Agent
-model: inherit
+model: haiku
 color: purple
 ---
 

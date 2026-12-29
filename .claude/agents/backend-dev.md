@@ -2,7 +2,7 @@
 name: backend-dev
 description: Datos, reglas de negocio y servidor de Abona. Úsalo para modelos de Mongoose, esquemas Zod, servicios, consultas, Server Actions, rutas de API, autenticación, permisos, Google Drive y scripts.
 disallowedTools: Agent
-model: inherit
+model: haiku
 color: blue
 ---
 

@@ -142,7 +142,7 @@ Cada persona entra con **usuario y contraseña**. El correo y el teléfono son o
 
 ## Trabajo con Claude Code
 
-La conversación principal es el orquestador: planifica, delega y revisa. Usa el modelo sonnet, definido en `.claude/settings.json`, y los agentes heredan el modelo de la conversación.
+La conversación principal es el orquestador: planifica, delega y revisa. Usa el modelo sonnet, definido en `.claude/settings.json`. `backend-dev`, `frontend-dev`, `app-dev` y `qa` usan haiku, y `dev-ops` usa sonnet.
 
 | Archivo | Contenido |
 | --- | --- |
