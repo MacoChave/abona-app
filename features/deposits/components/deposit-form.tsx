@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Loader2Icon } from "lucide-react";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -25,6 +26,7 @@ import { useReceiptReader, type ReceiptReading } from "@/features/deposits/compo
 import { toFieldErrors, type ActionResult, type FieldErrors } from "@/lib/action-result";
 import type { IsoDate } from "@/lib/dates";
 import { formatMoney, toInputAmount } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 /** A quién y a qué cuenta se abona. */
 export interface DepositTarget {
@@ -58,8 +60,7 @@ interface FormState {
 const CLEAN: FormState = { message: null, errors: {}, isDuplicate: false };
 const NO_CONNECTION: string = "No hay conexión. Tu depósito no se envió; vuelve a intentarlo.";
 const READ_HINT: string = "Leído del comprobante";
-const READING_MESSAGE: string = "Leyendo el comprobante…";
-const READ_DONE_MESSAGE: string = "Revisa los datos leídos";
+const PDF_TYPE: string = "application/pdf";
 
 type ReceiptField = "amount" | "paidAt" | "bank" | "reference";
 type EditedFields = Record<ReceiptField, boolean>;
@@ -67,6 +68,18 @@ type EditedFields = Record<ReceiptField, boolean>;
 const NO_EDITS: EditedFields = { amount: false, paidAt: false, bank: false, reference: false };
 /** Campos que el lector llenó y la persona todavía no tocó. */
 type ReceiptFills = Record<ReceiptField, boolean>;
+/**
+ * Estado visible de la lectura. null: no hay imagen que leer.
+ * "kept": el lector reconoció datos, pero la persona ya escribió esos campos.
+ */
+type ReadStatus = "reading" | "pdf" | "filled" | "kept" | "failed";
+const READ_STATUS_TEXT: Record<ReadStatus, string> = {
+  reading: "Leyendo el comprobante…",
+  pdf: "Los PDF no se leen. Escribe los datos a mano.",
+  filled: "Revisa los datos leídos",
+  kept: "Comprobante leído. Tus datos escritos se mantienen.",
+  failed: "No se pudo leer el comprobante. Escribe los datos a mano.",
+};
 
 function describeBalance(balance: number): string {
   if (balance > 0) return `Saldo pendiente: ${formatMoney(balance)}`;
@@ -143,8 +156,21 @@ export function DepositForm({
     reference: readReference !== null,
   };
   const hasFills: boolean = fills.amount || fills.paidAt || fills.bank || fills.reference;
-  const readMessage: string | null =
-    canAttach && reader.reading ? READING_MESSAGE : canAttach && hasFills ? READ_DONE_MESSAGE : null;
+  const recognized: boolean =
+    read !== null &&
+    (read.amount !== undefined ||
+      read.paidAt !== undefined ||
+      read.bank !== undefined ||
+      read.reference !== undefined);
+  const isPdf: boolean = chosenFile?.type === PDF_TYPE;
+  let readStatus: ReadStatus | null = null;
+  if (canAttach && chosenFile !== null) {
+    if (isPdf) readStatus = "pdf";
+    else if (reader.reading) readStatus = "reading";
+    else if (hasFills) readStatus = "filled";
+    else if (recognized) readStatus = "kept";
+    else readStatus = "failed";
+  }
 
   const needsDetails: boolean = !isCreditor && method === "manual" && !file;
 
@@ -270,9 +296,25 @@ export function DepositForm({
             }
           />
           <FieldError>{state.errors.file?.[0]}</FieldError>
-          <p role="status" aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
-            {readMessage}
-          </p>
+          {/* La región existe desde el inicio: así el lector de pantalla anuncia el cambio de texto. */}
+          <div role="status" aria-live="polite">
+            {readStatus !== null ? (
+              <div
+                className={cn(
+                  "mt-2 flex items-center gap-3 rounded-lg border px-4 py-3 text-sm font-medium text-foreground",
+                  readStatus === "filled" || readStatus === "reading" ? "border-primary" : "bg-muted/50",
+                )}
+              >
+                {readStatus === "reading" ? (
+                  <Loader2Icon
+                    aria-hidden="true"
+                    className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                  />
+                ) : null}
+                <span>{READ_STATUS_TEXT[readStatus]}</span>
+              </div>
+            ) : null}
+          </div>
         </Field>
       ) : null}
 
