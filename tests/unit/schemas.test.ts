@@ -55,9 +55,40 @@ describe("createUserSchema", (): void => {
 });
 
 describe("updateUserSchema", (): void => {
+  const validUpdate: object = {
+    id: "0".repeat(23) + "1",
+    name: "Ana López",
+    email: "ana@abona.gt",
+    phone: "5555 1234",
+    roles: ["deudor"],
+  };
+
   it("rechaza identificadores que no son ObjectId", (): void => {
     const input: object = { ...validUser, id: { $ne: null } };
     expect(updateUserSchema.safeParse(input).success).toBe(false);
+  });
+
+  it.each(["email", "phone"])("rechaza si falta %s (omitirlo no es quitar el dato)", (field: string): void => {
+    const input: Record<string, unknown> = { ...validUpdate };
+    delete input[field];
+    const result: ReturnType<typeof updateUserSchema.safeParse> = updateUserSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(Object.keys(toFieldErrors(result.error!))).toContain(field);
+  });
+
+  it("acepta cadena vacía para quitar correo y teléfono, y los deja en ausente", (): void => {
+    const parsed: ReturnType<typeof updateUserSchema.parse> = updateUserSchema.parse({
+      ...validUpdate,
+      email: "",
+      phone: "  ",
+    });
+    expect(parsed.email).toBeUndefined();
+    expect(parsed.phone).toBeUndefined();
+  });
+
+  it("sigue validando el formato cuando el valor no está vacío", (): void => {
+    expect(updateUserSchema.safeParse({ ...validUpdate, email: "ana@" }).success).toBe(false);
+    expect(updateUserSchema.safeParse({ ...validUpdate, phone: "abc" }).success).toBe(false);
   });
 });
 

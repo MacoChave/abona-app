@@ -22,12 +22,15 @@ export const usernameSchema = z
   .max(USERNAME_MAX_LENGTH, `Usa ${USERNAME_MAX_LENGTH} caracteres como máximo`)
   .regex(/^[a-z0-9_.]+$/, "Usa solo letras sin tilde, números, punto o guion bajo");
 
-export const phoneSchema = z
+const phoneField = z
   .string()
   .trim()
   .refine((value: string): boolean => value === "" || /^\+?\d[\d\s-]{6,18}\d$/.test(value), {
     message: "Escribe un teléfono válido, por ejemplo 5555 1234",
-  })
+  });
+
+/** Teléfono opcional: vacío equivale a no darlo. */
+export const phoneSchema = phoneField
   .transform((value: string): string | undefined => value || undefined)
   .optional();
 
@@ -36,8 +39,7 @@ const rolesSchema = z
   .min(1, "Elige al menos un rol")
   .transform((roles) => ROLES.filter((role) => roles.includes(role)));
 
-/** Correo opcional: vacío equivale a no darlo. */
-const emailSchema = z
+const emailField = z
   .string()
   .trim()
   .toLowerCase()
@@ -45,7 +47,10 @@ const emailSchema = z
     (value: string): boolean =>
       value === "" || (z.email().safeParse(value).success && !isPlaceholderEmail(value)),
     { message: "Escribe un correo válido" },
-  )
+  );
+
+/** Correo opcional: vacío equivale a no darlo. */
+const emailSchema = emailField
   .transform((value: string): string | undefined => value || undefined)
   .optional();
 
@@ -69,11 +74,15 @@ export const createDebtorSchema = createUserSchema.omit({ roles: true }).extend(
 export type CreateDebtorInput = z.input<typeof createDebtorSchema>;
 export type CreateDebtorData = z.output<typeof createDebtorSchema>;
 
+/**
+ * Al editar, `email` y `phone` son obligatorios en la entrada: omitirlos es error,
+ * no "quitar el dato". Para quitarlo se envía cadena vacía.
+ */
 export const updateUserSchema = z.object({
   id: userIdSchema,
   name: nameSchema,
-  email: emailSchema,
-  phone: phoneSchema,
+  email: emailField.transform((value: string): string | undefined => value || undefined),
+  phone: phoneField.transform((value: string): string | undefined => value || undefined),
   roles: rolesSchema,
 });
 export type UpdateUserInput = z.input<typeof updateUserSchema>;

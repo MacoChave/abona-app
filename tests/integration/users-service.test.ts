@@ -73,12 +73,13 @@ describe("sin correo", (): void => {
 
   it("permite quitar y poner el correo al editar", async (): Promise<void> => {
     const ana: UserListItem = await inviteAna();
-    const base: { id: string; name: string; roles: UserListItem["roles"] } = {
+    const base: { id: string; name: string; phone: string; roles: UserListItem["roles"] } = {
       id: ana.id,
       name: ana.name,
+      phone: "5555 1234",
       roles: ana.roles,
     };
-    expect((await updateUser(admin.id, base)).email).toBeNull();
+    expect((await updateUser(admin.id, { ...base, email: undefined })).email).toBeNull();
     expect((await updateUser(admin.id, { ...base, email: "nueva@abona.gt" })).email).toBe("nueva@abona.gt");
   });
 });
@@ -90,6 +91,7 @@ describe("updateUser", (): void => {
       id: ana.id,
       name: "Ana López",
       email: "ana@abona.gt",
+      phone: undefined,
       roles: ["acreedor", "deudor"],
     });
 
@@ -113,13 +115,25 @@ describe("updateUser", (): void => {
 
   it("impide que un admin se quite su propio rol", async (): Promise<void> => {
     await expect(
-      updateUser(admin.id, { id: admin.id, name: "Marta", roles: ["deudor"] }),
+      updateUser(admin.id, {
+        id: admin.id,
+        name: "Marta",
+        email: undefined,
+        phone: undefined,
+        roles: ["deudor"],
+      }),
     ).rejects.toMatchObject({ code: "SELF_DEMOTE" });
   });
 
   it("falla si el usuario no existe", async (): Promise<void> => {
     await expect(
-      updateUser(admin.id, { id: "0".repeat(24), name: "Nadie", roles: ["deudor"] }),
+      updateUser(admin.id, {
+        id: "0".repeat(24),
+        name: "Nadie",
+        email: undefined,
+        phone: undefined,
+        roles: ["deudor"],
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
