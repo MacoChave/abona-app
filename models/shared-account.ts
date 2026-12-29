@@ -83,6 +83,11 @@ const sharedAccountSchema: Schema<SharedAccountRecord> = new Schema<SharedAccoun
 );
 
 sharedAccountSchema.index({ creditorId: 1, status: 1 });
+// Cada cuenta tiene su propia carpeta de comprobantes.
+sharedAccountSchema.index(
+  { creditorId: 1, driveFolderId: 1 },
+  { unique: true, partialFilterExpression: { driveFolderId: { $exists: true } } },
+);
 // Lo que busca la tarea de cargos mensuales.
 sharedAccountSchema.index({ status: 1, "billing.type": 1, "billing.nextPeriod": 1 });
 

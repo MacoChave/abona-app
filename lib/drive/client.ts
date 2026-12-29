@@ -144,6 +144,8 @@ export async function getDriveEmail(accessToken: string): Promise<string> {
 export interface DriveFolder {
   id: string;
   url: string;
+  /** Es del Drive de la persona, que puede leerla y guardar archivos en ella. */
+  isOwn: boolean;
 }
 
 interface FileResponse {
@@ -151,35 +153,25 @@ interface FileResponse {
   mimeType?: string;
   trashed?: boolean;
   webViewLink?: string;
+  ownedByMe?: boolean;
   capabilities?: { canAddChildren?: boolean };
 }
 
-function toFolder({ id, webViewLink }: FileResponse): DriveFolder {
-  return { id, url: webViewLink ?? `https://drive.google.com/drive/folders/${id}` };
-}
-
-export async function createFolder(accessToken: string, name: string): Promise<DriveFolder> {
-  const response: Response = await request(`${FILES_URL}?fields=id,webViewLink`, {
-    method: "POST",
-    headers: { ...authorized(accessToken), "Content-Type": "application/json" },
-    body: JSON.stringify({ name, mimeType: FOLDER_MIME_TYPE }),
-  });
-  if (!response.ok) throw await unavailable("crear la carpeta", response);
-  return toFolder((await response.json()) as FileResponse);
-}
-
-/** null si no existe, está en la papelera, no es carpeta o no se puede guardar en ella. */
+/** null si no existe, está en la papelera, no es carpeta o la aplicación no tiene acceso. */
 export async function findFolder(accessToken: string, id: string): Promise<DriveFolder | null> {
   const response: Response = await request(
-    `${FILES_URL}/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id,mimeType,trashed,webViewLink,capabilities(canAddChildren)`,
+    `${FILES_URL}/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id,mimeType,trashed,webViewLink,ownedByMe,capabilities(canAddChildren)`,
     { headers: authorized(accessToken) },
   );
   if (response.status === 404) return null;
   if (!response.ok) throw await unavailable("buscar la carpeta", response);
   const file: FileResponse = (await response.json()) as FileResponse;
-  const isUsable: boolean =
-    file.mimeType === FOLDER_MIME_TYPE && !file.trashed && file.capabilities?.canAddChildren !== false;
-  return isUsable ? toFolder(file) : null;
+  if (file.mimeType !== FOLDER_MIME_TYPE || file.trashed) return null;
+  return {
+    id: file.id,
+    url: file.webViewLink ?? `https://drive.google.com/drive/folders/${file.id}`,
+    isOwn: file.ownedByMe === true && file.capabilities?.canAddChildren === true,
+  };
 }
 
 export interface UploadInput {

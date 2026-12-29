@@ -1,3 +1,4 @@
+import { folderIdOf } from "@/features/drive/schemas";
 import { describe, expect, it } from "vitest";
 import { detectFileType, receiptFileName, referenceKey } from "@/features/deposits/rules";
 import {
@@ -91,6 +92,31 @@ describe("formulario de depósito", (): void => {
     expect(fieldsWithErrors(debtorDepositSchema, input({ amount: "0" }))).toEqual(["amount"]);
     expect(fieldsWithErrors(debtorDepositSchema, input({ paidAt: addDays(TODAY, 1) }))).toEqual(["paidAt"]);
     expect(fieldsWithErrors(debtorDepositSchema, input({ paidAt: "2026-02-30" }))).toEqual(["paidAt"]);
+  });
+});
+
+describe("enlace de la carpeta de Drive", (): void => {
+  const ID: string = "1AbC_dEf-GhIjKlMnOp";
+
+  it.each([
+    `https://drive.google.com/drive/folders/${ID}`,
+    `  https://drive.google.com/drive/folders/${ID}?usp=sharing `,
+    `https://drive.google.com/drive/u/0/folders/${ID}`,
+    `https://drive.google.com/drive/mobile/folders/${ID}`,
+    `https://drive.google.com/open?id=${ID}`,
+  ])("reconoce %s", (link: string): void => {
+    expect(folderIdOf(link)).toBe(ID);
+  });
+
+  it.each([
+    "",
+    ID,
+    "https://drive.google.com/drive/my-drive",
+    `https://drive.google.com/file/d/${ID}/view`,
+    `https://ejemplo.com/drive/folders/${ID}`,
+    "https://drive.google.com/drive/folders/a b",
+  ])("rechaza %s", (link: string): void => {
+    expect(folderIdOf(link)).toBeNull();
   });
 });
 

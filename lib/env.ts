@@ -20,7 +20,7 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: optionalSecret(1),
   GOOGLE_CLIENT_SECRET: optionalSecret(1),
   TOKEN_ENCRYPTION_KEY: optionalSecret(32),
-  // Sin ella no aparece "Elegir carpeta". Se lee aquí, al ejecutar, y no al compilar.
+  // Sin ella no se puede autorizar la carpeta de una cuenta. Se lee aquí, al ejecutar, y no al compilar.
   NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: optionalSecret(1),
   // Sin él, los enlaces de deudor no funcionan.
   LINK_SIGNING_SECRET: optionalSecret(32),

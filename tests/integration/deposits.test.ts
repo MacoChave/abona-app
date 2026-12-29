@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as openFile } from "@/app/api/deposits/[id]/file/route";
 import { POST as postDeposit } from "@/app/api/deposits/route";
 import { POST as postLinkDeposit } from "@/app/api/r/[token]/deposits/route";
-import { createAccountAction } from "@/features/accounts/actions";
 import { getAccountDetail, type AccountDetail, type InstallmentView } from "@/features/accounts/queries";
 import { createAccountSchema, type CreateAccountInput } from "@/features/accounts/schemas";
 import {
@@ -26,11 +25,11 @@ import {
 import { listDepositsSchema } from "@/features/deposits/schemas";
 import { reviewDeposit, voidDeposit, type CreatedDeposit } from "@/features/deposits/service";
 import {
-  chooseAccountFolder,
+  confirmFolder,
   connectDrive,
-  createAccountFolder,
   disconnectDrive,
   getDriveConnection,
+  linkFolder,
 } from "@/features/drive/service";
 import {
   activateInvitedUser,
@@ -44,9 +43,8 @@ import { addDays, toIsoDate, type IsoDate } from "@/lib/dates";
 import { createLinkToken } from "@/lib/link-token";
 import { DepositModel, type DepositRecord } from "@/models/deposit";
 import { ParticipantModel } from "@/models/participant";
-import { SharedAccountModel, type SharedAccountRecord } from "@/models/shared-account";
 import { UserModel } from "@/models/user";
-import { foldersOf, installFakeGoogle, receiptsOf, type FakeGoogle } from "../helpers/fake-google";
+import { installFakeGoogle, receiptsOf, type FakeFile, type FakeGoogle } from "../helpers/fake-google";
 
 vi.mock("next/cache", (): object => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth/session", (): object => ({ getCurrentUser: vi.fn(), getUserWithRole: vi.fn() }));
@@ -85,6 +83,13 @@ function createExpense(): Promise<string> {
     sharing: { split: "equal", participants: [{ userId: ana }, { userId: beto }] },
     amount: "200",
   });
+}
+
+/** El gasto de `createExpense`, con su carpeta de Drive. */
+async function createExpenseWithFolder(): Promise<string> {
+  const accountId: string = await createExpense();
+  await linkFolder(carlos.id, accountId, google.addFolder().id);
+  return accountId;
 }
 
 /** Ana debe 3 cuotas de Q100; la primera ya venció. */
@@ -477,7 +482,7 @@ describe("repetidos", (): void => {
 
   it("reconoce el mismo archivo sin subirlo otra vez", async (): Promise<void> => {
     await connectDrive(carlos.id, "codigo");
-    const accountId: string = await createExpense();
+    const accountId: string = await createExpenseWithFolder();
     const mine: string = await participantId(accountId, ana);
     await deposit({ participantId: mine, file: PNG });
     expect(code(await send({ participantId: mine, file: PNG }))).toBe("DUPLICATE");
@@ -498,15 +503,14 @@ describe("comprobantes en Google Drive", (): void => {
   });
 
   it("sube a la carpeta de la cuenta con el nombre acordado y permite abrirlo", async (): Promise<void> => {
+    const folder: FakeFile = google.addFolder();
     const accountId: string = await createExpense();
+    await linkFolder(carlos.id, accountId, folder.id);
     const mine: string = await participantId(accountId, ana);
     const depositId: string = await deposit({ participantId: mine, file: PNG });
-    expect(foldersOf(google)).toMatchObject([{ name: "Cena" }]);
     expect(receiptsOf(google)).toMatchObject([
-      { name: `${TODAY}_Ana-Pena_${depositId}.png`, mimeType: "image/png", parents: [foldersOf(google)[0]?.id] },
+      { name: `${TODAY}_Ana-Pena_${depositId}.png`, mimeType: "image/png", parents: [folder.id] },
     ]);
-    await deposit({ participantId: mine, file: `${PNG} 2` });
-    expect(foldersOf(google)).toHaveLength(1);
 
     const open = (): Promise<Response> =>
       openFile(new Request("http://localhost/"), { params: Promise.resolve({ id: depositId }) });
@@ -528,20 +532,8 @@ describe("comprobantes en Google Drive", (): void => {
     expect((await open()).status).toBe(401);
   });
 
-  it("dos primeras subidas a la vez comparten la carpeta", async (): Promise<void> => {
-    const accountId: string = await createExpense();
-    const mine: string = await participantId(accountId, ana);
-    await Promise.all([
-      deposit({ participantId: mine, file: `${PNG} 1` }),
-      deposit({ participantId: mine, file: `${PNG} 2` }),
-    ]);
-    expect(foldersOf(google)).toHaveLength(1);
-    const parents: (string | undefined)[] = receiptsOf(google).map(({ parents: [parent] }: { parents: string[] }) => parent);
-    expect(new Set(parents)).toEqual(new Set([foldersOf(google)[0]?.id]));
-  });
-
   it("si Drive falla no se crea el depósito y se puede reintentar", async (): Promise<void> => {
-    const accountId: string = await createExpense();
+    const accountId: string = await createExpenseWithFolder();
     const fields: Fields = { participantId: await participantId(accountId, ana), file: PNG };
     google.uploadFails = true;
     expect(await send(fields)).toMatchObject({ status: 502 });
@@ -551,7 +543,7 @@ describe("comprobantes en Google Drive", (): void => {
   });
 
   it("si no se puede guardar el depósito, borra el archivo que ya subió", async (): Promise<void> => {
-    const accountId: string = await createExpense();
+    const accountId: string = await createExpenseWithFolder();
     const mine: string = await participantId(accountId, ana);
     vi.spyOn(DepositModel, "insertMany").mockRejectedValueOnce(new Error("Sin base de datos"));
     expect(await send({ participantId: mine, file: PNG })).toMatchObject({ status: 500 });
@@ -559,7 +551,7 @@ describe("comprobantes en Google Drive", (): void => {
   });
 
   it("rechaza un archivo que no es lo que dice, o demasiado grande", async (): Promise<void> => {
-    const accountId: string = await createExpense();
+    const accountId: string = await createExpenseWithFolder();
     const mine: string = await participantId(accountId, ana);
     expect(code(await send({ participantId: mine, file: "<html>hola</html>" }))).toBe("FILE_TYPE");
     expect(await send({ participantId: mine, file: PNG.padEnd(4 * 1024 * 1024 + 1) })).toMatchObject({ status: 413 });
@@ -568,7 +560,7 @@ describe("comprobantes en Google Drive", (): void => {
   });
 
   it("si el acreedor quitó el permiso, pide reconectar y acepta depósitos sin comprobante", async (): Promise<void> => {
-    const accountId: string = await createExpense();
+    const accountId: string = await createExpenseWithFolder();
     const mine: string = await participantId(accountId, ana);
     google.revoked = true;
     expect(code(await send({ participantId: mine, file: PNG }))).toBe("DISCONNECTED");
@@ -580,46 +572,67 @@ describe("comprobantes en Google Drive", (): void => {
     expect(await send({ participantId: mine, file: PNG })).toMatchObject({ status: 201 });
   });
 
-  it("si borró la carpeta, avisa hasta que haya otra", async (): Promise<void> => {
+  it("sin carpeta solo acepta depósitos sin comprobante", async (): Promise<void> => {
     const accountId: string = await createExpense();
     const mine: string = await participantId(accountId, ana);
-    await createAccountFolder(carlos.id, accountId);
-    const [folder]: ReturnType<typeof foldersOf> = foldersOf(google);
-    if (folder) folder.trashed = true;
-    expect(code(await send({ participantId: mine, file: PNG }))).toBe("FOLDER_MISSING");
-    expect(await detail(accountId)).toMatchObject({ driveFolderMissing: true });
-    await createAccountFolder(carlos.id, accountId);
+    expect(await listDebtorAccounts(ana)).toMatchObject([{ canAttach: false }]);
+    expect(await send({ participantId: mine, file: PNG })).toMatchObject({ status: 409, result: { code: "NO_FOLDER" } });
+    expect(await send({ participantId: mine })).toMatchObject({ status: 201 });
+    await linkFolder(carlos.id, accountId, google.addFolder().id);
+    expect(await listDebtorAccounts(ana)).toMatchObject([{ canAttach: true }]);
+  });
+
+  it("si borró la carpeta o dejó de ser suya, avisa hasta que haya otra", async (): Promise<void> => {
+    const accountId: string = await createExpense();
+    const mine: string = await participantId(accountId, ana);
+    for (const change of [{ trashed: true }, { ownedByMe: false }]) {
+      const folder: FakeFile = google.addFolder();
+      await linkFolder(carlos.id, accountId, folder.id);
+      Object.assign(folder, change);
+      expect(code(await send({ participantId: mine, file: PNG }))).toBe("FOLDER_MISSING");
+      expect(await detail(accountId)).toMatchObject({ driveFolderMissing: true });
+    }
+    const folder: FakeFile = google.addFolder();
+    await linkFolder(carlos.id, accountId, folder.id);
     expect(await send({ participantId: mine, file: PNG })).toMatchObject({ status: 201 });
-    expect(receiptsOf(google)[0]?.parents).toEqual([foldersOf(google)[1]?.id]);
+    expect(receiptsOf(google)[0]?.parents).toEqual([folder.id]);
   });
 
-  it("usa la carpeta elegida solo si es una carpeta y la cuenta es suya", async (): Promise<void> => {
+  it("pide acceso a Google la primera vez, y guarda la carpeta al tenerlo", async (): Promise<void> => {
     const accountId: string = await createExpense();
-    const mine: string = await participantId(accountId, ana);
-    await deposit({ participantId: mine, file: PNG });
-    const receipt: string = receiptsOf(google)[0]?.id ?? "";
-    const folder: string = foldersOf(google)[0]?.id ?? "";
-    await expect(chooseAccountFolder(carlos.id, accountId, receipt)).rejects.toMatchObject({ code: "INVALID_FOLDER" });
-    await expect(chooseAccountFolder(lucia.id, accountId, folder)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await chooseAccountFolder(carlos.id, accountId, folder);
-    expect((await detail(accountId)).driveFolderUrl).toContain(folder);
+    const folder: FakeFile = google.addFolder({ granted: false });
+    expect(await linkFolder(carlos.id, accountId, folder.id)).toMatchObject({
+      status: "needs-access",
+      folderId: folder.id,
+      picker: { apiKey: "clave-de-picker" },
+    });
+    await expect(confirmFolder(carlos.id, accountId, folder.id)).rejects.toMatchObject({ code: "INVALID_FOLDER" });
+    expect((await detail(accountId)).driveFolderUrl).toBeNull();
+    folder.granted = true;
+    await confirmFolder(carlos.id, accountId, folder.id);
+    expect((await detail(accountId)).driveFolderUrl).toContain(folder.id);
   });
 
-  it("crea la carpeta con la cuenta, y si Drive falla la cuenta se crea igual", async (): Promise<void> => {
-    signIn(carlos.id, "acreedor");
-    const input: CreateAccountInput = {
-      type: "expense",
-      name: "Viaje",
-      billing: { type: "once" },
-      sharing: { split: "equal", participants: [{ userId: ana }] },
-      amount: "10",
-    };
-    expect(await createAccountAction(input)).toMatchObject({ ok: true });
-    expect(foldersOf(google)).toMatchObject([{ name: "Viaje" }]);
-    google.revoked = true;
-    expect(await createAccountAction({ ...input, name: "Otro viaje" })).toMatchObject({ ok: true });
-    const accounts: SharedAccountRecord[] = await SharedAccountModel.find().sort({ _id: 1 }).lean<SharedAccountRecord[]>();
-    expect(accounts.map(({ driveFolderId }: SharedAccountRecord) => Boolean(driveFolderId))).toEqual([true, false]);
+  it("solo acepta una carpeta del Drive del acreedor, y en su propia cuenta", async (): Promise<void> => {
+    const accountId: string = await createExpense();
+    const shared: FakeFile = google.addFolder({ ownedByMe: false });
+    const notOwn: object = { code: "NOT_OWN_FOLDER", field: "link" };
+    await expect(linkFolder(carlos.id, accountId, shared.id)).rejects.toMatchObject(notOwn);
+    await expect(confirmFolder(carlos.id, accountId, shared.id)).rejects.toMatchObject(notOwn);
+    const document: FakeFile = google.addFolder({ mimeType: "application/pdf" });
+    await expect(confirmFolder(carlos.id, accountId, document.id)).rejects.toMatchObject({ code: "INVALID_FOLDER" });
+    const folder: FakeFile = google.addFolder();
+    await expect(linkFolder(lucia.id, accountId, folder.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("cada cuenta usa una carpeta distinta, y guardar la misma otra vez no falla", async (): Promise<void> => {
+    const folder: FakeFile = google.addFolder();
+    const first: string = await createExpense();
+    const second: string = await createExpense();
+    await linkFolder(carlos.id, first, folder.id);
+    await linkFolder(carlos.id, first, folder.id);
+    await expect(linkFolder(carlos.id, second, folder.id)).rejects.toMatchObject({ code: "FOLDER_IN_USE" });
+    expect((await detail(second)).driveFolderUrl).toBeNull();
   });
 
   it("no conecta si faltó marcar el permiso, y al desconectar borra el token", async (): Promise<void> => {

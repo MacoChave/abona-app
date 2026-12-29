@@ -41,6 +41,38 @@ async function acceptGoogleConsent(page: Page): Promise<void> {
   });
 }
 
+/** Hace de Google Picker: una ventana con un botón para elegir la carpeta y otro para cerrar. */
+async function fakePicker(page: Page): Promise<void> {
+  const script: string = `
+    let fileIds, callback;
+    const chain = (extra) => new Proxy(extra, { get: (target, name, self) => target[name] ?? (() => self) });
+    window.google = { picker: {
+      ViewId: { DOCS: "docs" },
+      Action: { PICKED: "picked", CANCEL: "cancel" },
+      DocsView: function () { return chain({ setFileIds(ids) { fileIds = ids; return this; } }); },
+      PickerBuilder: function () { return chain({
+        setCallback(value) { callback = value; return this; },
+        build: () => ({ setVisible() {
+          const add = (text, response) => {
+            const button = document.createElement("button");
+            button.textContent = text;
+            button.onclick = () => { box.remove(); callback(response); };
+            box.append(button);
+          };
+          const box = document.createElement("div");
+          box.style = "position:fixed;top:0;left:0;z-index:99";
+          add("Google: elegir", { action: "picked", docs: [{ id: fileIds }] });
+          add("Google: cerrar", { action: "cancel" });
+          document.body.append(box);
+        } }),
+      }); },
+    } };
+    window.gapi = { load: (name, { callback }) => callback() };`;
+  await page.route("https://apis.google.com/js/api.js", (route: Route): Promise<void> =>
+    route.fulfill({ contentType: "text/javascript", body: script }),
+  );
+}
+
 /** Deja una captura si SCREENSHOTS_DIR está definido. */
 async function shoot(page: Page, name: string): Promise<void> {
   const directory: string | undefined = process.env.SCREENSHOTS_DIR;
@@ -95,7 +127,25 @@ test("depósito con comprobante: del envío a la aprobación", async ({ browser 
     await creditor.getByRole("textbox", { name: /total/i }).fill("100");
     await creditor.getByRole("button", { name: "Crear cuenta" }).click();
     await creditor.waitForURL(/\/acreedor\/cuentas\/[a-f\d]{24}$/);
-    await expect(creditor.getByRole("link", { name: "Abrir en Drive" })).toBeVisible();
+  });
+
+  await test.step("pega el enlace de la carpeta de la cuenta y la autoriza en Google", async (): Promise<void> => {
+    await fakePicker(creditor);
+    const link: Locator = creditor.getByLabel("Enlace de la carpeta");
+    const save: Locator = creditor.getByRole("button", { name: "Guardar carpeta" });
+    await link.fill("https://ejemplo.com/carpeta");
+    await save.click();
+    await expect(creditor.getByText(/Pega el enlace de una carpeta/)).toBeVisible();
+    await link.fill("https://drive.google.com/drive/folders/carpeta-de-la-cena?usp=sharing");
+    await expect(creditor.getByText(/Pega el enlace de una carpeta/)).toBeHidden();
+    await shoot(creditor, "carpeta-movil");
+    await save.click();
+    await creditor.getByRole("button", { name: "Google: elegir" }).click();
+    await expect(creditor.getByRole("link", { name: "Abrir en Drive" })).toHaveAttribute(
+      "href",
+      "https://drive.google.com/drive/folders/carpeta-de-la-cena",
+    );
+    await expect(link).toBeHidden();
   });
 
   await test.step("la deudora envía una foto de más de 4 MB", async (): Promise<void> => {

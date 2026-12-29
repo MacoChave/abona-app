@@ -12,7 +12,7 @@ const STATUS_TEXT: Record<DriveStatus, string> = {
   unconfigured: "Todavía no está configurado en esta aplicación. Habla con el administrador.",
   disconnected: "Sin conectar. Tus deudores solo pueden enviar depósitos sin comprobante.",
   revoked: "Google ya no nos da acceso. Vuelve a conectar para recibir y ver comprobantes.",
-  connected: "Conectado. Cada cuenta tiene su carpeta y tú eres dueño de los archivos.",
+  connected: "Conectado. En cada cuenta, pega el enlace de su carpeta para recibir comprobantes.",
 };
 
 /** Lo que responde /api/drive/callback cuando no se pudo conectar. */
@@ -53,7 +53,7 @@ export default async function DrivePage({
       </div>
       {status === "unconfigured" ? null : (
         <p className="text-sm text-muted-foreground">
-          Abona solo ve las carpetas y archivos que crea, o la carpeta que tú elijas. No ve el resto de tu Drive.
+          Abona solo ve las carpetas que tú autorizas y los comprobantes que guarda. No ve el resto de tu Drive.
         </p>
       )}
     </div>

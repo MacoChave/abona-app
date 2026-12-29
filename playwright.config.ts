@@ -33,6 +33,7 @@ const config: PlaywrightTestConfig = defineConfig({
       BETTER_AUTH_SECRET: "secreto-solo-para-pruebas-0123456789",
       GOOGLE_CLIENT_ID: "123456-pruebas.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "secreto-de-google-para-pruebas",
+      NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: "clave-de-picker-para-pruebas",
       TOKEN_ENCRYPTION_KEY: "clave-solo-para-pruebas-0123456789abc",
       LINK_SIGNING_SECRET: "firma-solo-para-pruebas-0123456789abc",
     },

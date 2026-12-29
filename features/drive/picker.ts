@@ -1,4 +1,4 @@
-/** Google Picker: carga el script de Google solo cuando el acreedor quiere elegir una carpeta. */
+/** Ventana de Google Picker. Su script se carga solo cuando el acreedor autoriza una carpeta. */
 
 interface PickerSession {
   accessToken: string;
@@ -14,7 +14,7 @@ interface PickerResponse {
 interface PickerView {
   setIncludeFolders(value: boolean): PickerView;
   setSelectFolderEnabled(value: boolean): PickerView;
-  setMimeTypes(value: string): PickerView;
+  setFileIds(value: string): PickerView;
 }
 
 interface PickerBuilder {
@@ -36,14 +36,13 @@ interface GoogleWindow extends Window {
     picker: {
       DocsView: new (viewId: string) => PickerView;
       PickerBuilder: new () => PickerBuilder;
-      ViewId: { FOLDERS: string };
+      ViewId: { DOCS: string };
       Action: { PICKED: string; CANCEL: string };
     };
   };
 }
 
 const SCRIPT_URL: string = "https://apis.google.com/js/api.js";
-const FOLDER_MIME_TYPE: string = "application/vnd.google-apps.folder";
 
 function loadScript(): Promise<void> {
   if ((window as GoogleWindow).gapi) return Promise.resolve();
@@ -68,28 +67,34 @@ function loadPicker(): Promise<void> {
   });
 }
 
-/** Id de la carpeta elegida, o null si la persona cerró la ventana. */
-export async function pickFolder({ accessToken, apiKey, appId }: PickerSession): Promise<string | null> {
+/**
+ * Abre la ventana solo con esa carpeta. Al elegirla, Google da a la aplicación acceso a ella.
+ * false si la persona cerró la ventana.
+ */
+export async function authorizeFolder(
+  { accessToken, apiKey, appId }: PickerSession,
+  folderId: string,
+): Promise<boolean> {
   await loadScript();
   await loadPicker();
   const picker: NonNullable<GoogleWindow["google"]>["picker"] | undefined = (window as GoogleWindow).google
     ?.picker;
   if (!picker) throw new Error("Google Picker no está disponible");
-  return new Promise<string | null>((resolve: (id: string | null) => void): void => {
-    const view: PickerView = new picker.DocsView(picker.ViewId.FOLDERS)
+  return new Promise<boolean>((resolve: (isAuthorized: boolean) => void): void => {
+    const view: PickerView = new picker.DocsView(picker.ViewId.DOCS)
       .setIncludeFolders(true)
       .setSelectFolderEnabled(true)
-      .setMimeTypes(FOLDER_MIME_TYPE);
+      .setFileIds(folderId);
     new picker.PickerBuilder()
       .setAppId(appId)
       .setOAuthToken(accessToken)
       .setDeveloperKey(apiKey)
       .setLocale("es")
-      .setTitle("Elige la carpeta de los comprobantes")
+      .setTitle("Elige la carpeta para darle acceso a Abona")
       .addView(view)
       .setCallback(({ action, docs }: PickerResponse): void => {
-        if (action === picker.Action.PICKED) resolve(docs?.[0]?.id ?? null);
-        if (action === picker.Action.CANCEL) resolve(null);
+        if (action === picker.Action.PICKED) resolve(docs?.[0]?.id === folderId);
+        if (action === picker.Action.CANCEL) resolve(false);
       })
       .build()
       .setVisible(true);

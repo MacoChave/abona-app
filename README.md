@@ -46,12 +46,12 @@ Se puede repetir sin duplicar cargos, y recupera los meses que se hayan saltado.
 
 ## Google Drive
 
-Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guardan ahí, en una carpeta por cuenta. La aplicación usa el permiso `drive.file`: solo ve lo que ella crea o la carpeta que la persona elige.
+Cada acreedor conecta su Drive en `/acreedor/drive` y sus comprobantes se guardan ahí, en una carpeta por cuenta. En cada cuenta, el acreedor pega el enlace de su carpeta; la carpeta debe ser de su propio Google Drive y distinta en cada cuenta. La aplicación usa el permiso `drive.file`, así que la primera vez Google le pide elegir esa carpeta para darle acceso.
 
 1. En Google Cloud, activa **Google Drive API** y **Google Picker API**.
 2. Publica la pantalla de consentimiento en producción con el permiso `drive.file`. En modo de prueba la conexión vence a los 7 días.
 3. Crea un cliente de OAuth de tipo aplicación web con la URI de redirección `{BETTER_AUTH_URL}/api/drive/callback`.
-4. Opcional: crea una clave de API para Google Picker. Si la limitas por sitio web, incluye `https://docs.google.com/*`.
+4. Crea una clave de API para Google Picker, la ventana donde se autoriza la carpeta. Si la limitas por sitio web, incluye `https://docs.google.com/*`.
 5. Completa en `.env` los valores de Google, `TOKEN_ENCRYPTION_KEY` y `LINK_SIGNING_SECRET`.
 
 Google regresa siempre a `BETTER_AUTH_URL`, así que en local la conexión se hace desde http://localhost:3000 y no desde un túnel. Después de conectar, los depósitos funcionan también por el túnel.

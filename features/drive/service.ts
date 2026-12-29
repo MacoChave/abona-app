@@ -4,8 +4,6 @@ import { AccountError } from "@/features/accounts/errors";
 import { recordAccountEvent } from "@/features/audit/service";
 import { connectDb, withTransaction } from "@/lib/db";
 import {
-  createFolder,
-  deleteFile,
   exchangeCode,
   findFolder,
   getDriveEmail,
@@ -94,41 +92,21 @@ export async function getAccessToken(creditorId: string): Promise<string> {
   return accessToken;
 }
 
-type FolderAccount = Pick<
-  SharedAccountRecord,
-  "_id" | "name" | "driveFolderId" | "driveFolderUrl" | "driveFolderMissing"
->;
+type FolderAccount = Pick<SharedAccountRecord, "_id" | "driveFolderId">;
 
 /** Se pueden subir comprobantes a esta cuenta, según lo último que se supo de Drive. */
 export function canAttach(
   { status }: DriveConnection,
-  { driveFolderMissing }: Pick<FolderAccount, "driveFolderMissing">,
+  { hasFolder, isMissing }: { hasFolder: boolean; isMissing: boolean },
 ): boolean {
-  return status === "connected" && !driveFolderMissing;
+  return status === "connected" && hasFolder && !isMissing;
 }
 
-/** Carpeta lista para guardar. La crea si la cuenta aún no tiene, como las de la fase 2. */
-export async function ensureFolder(account: FolderAccount, accessToken: string): Promise<string> {
-  if (!account.driveFolderId) {
-    const created: DriveFolder = await createFolder(accessToken, account.name);
-    const { modifiedCount }: { modifiedCount: number } = await SharedAccountModel.updateOne(
-      { _id: account._id, driveFolderId: { $exists: false } },
-      {
-        $set: { driveFolderId: created.id, driveFolderUrl: created.url },
-        $unset: { driveFolderMissing: 1 },
-      },
-    );
-    if (modifiedCount === 1) return created.id;
-    // Otra subida la creó primero: se usa esa y se borra esta, que está vacía.
-    await deleteFile(accessToken, created.id).catch((): void => undefined);
-    const current: FolderAccount | null = await SharedAccountModel.findById(
-      account._id,
-    ).lean<FolderAccount>();
-    if (!current?.driveFolderId) throw new DriveError("UNAVAILABLE");
-    return current.driveFolderId;
-  }
+/** Carpeta de la cuenta, después de confirmar que sigue en el Drive del acreedor. */
+export async function requireFolder(account: FolderAccount, accessToken: string): Promise<string> {
+  if (!account.driveFolderId) throw new DriveError("NO_FOLDER");
   // Drive acepta archivos en una carpeta de la papelera, así que se revisa antes de subir.
-  if (await findFolder(accessToken, account.driveFolderId)) return account.driveFolderId;
+  if ((await findFolder(accessToken, account.driveFolderId))?.isOwn) return account.driveFolderId;
   await SharedAccountModel.updateOne(
     { _id: account._id, driveFolderId: account.driveFolderId },
     { $set: { driveFolderMissing: true } },
@@ -165,16 +143,47 @@ async function saveFolder(
   });
 }
 
-/** Crea la carpeta de la cuenta, o una nueva si la anterior se perdió. */
-export async function createAccountFolder(creditorId: string, accountId: string): Promise<void> {
-  const account: SharedAccountRecord = await findOwnAccount(creditorId, accountId);
-  if (account.driveFolderId && !account.driveFolderMissing) return;
-  const accessToken: string = await getAccessToken(creditorId);
-  await saveFolder(creditorId, account._id, await createFolder(accessToken, account.name));
+/** Guarda la carpeta si es del Google Drive conectado. */
+async function assignFolder(
+  creditorId: string,
+  account: SharedAccountRecord,
+  folder: DriveFolder,
+): Promise<void> {
+  if (!folder.isOwn) throw new DriveError("NOT_OWN_FOLDER");
+  try {
+    await saveFolder(creditorId, account._id, folder);
+  } catch (error: unknown) {
+    if (error instanceof Error && "code" in error && error.code === 11000) {
+      throw new DriveError("FOLDER_IN_USE");
+    }
+    throw error;
+  }
 }
 
-/** Usa una carpeta que el acreedor eligió con Google Picker. */
-export async function chooseAccountFolder(
+export type LinkFolderResult =
+  | { status: "saved" }
+  /** La persona debe autorizar esa carpeta en la ventana de Google. */
+  | { status: "needs-access"; folderId: string; picker: PickerSession };
+
+/**
+ * Usa la carpeta del enlace. Con `drive.file` un enlace no da acceso por sí solo: la primera vez
+ * Google le pide a la persona que autorice esa carpeta, y después se llama a `confirmFolder`.
+ */
+export async function linkFolder(
+  creditorId: string,
+  accountId: string,
+  folderId: string,
+): Promise<LinkFolderResult> {
+  const account: SharedAccountRecord = await findOwnAccount(creditorId, accountId);
+  const accessToken: string = await getAccessToken(creditorId);
+  const folder: DriveFolder | null = await findFolder(accessToken, folderId);
+  if (!folder) return { status: "needs-access", folderId, picker: pickerSession(accessToken) };
+  await assignFolder(creditorId, account, folder);
+  return { status: "saved" };
+}
+
+/** Después de que la persona autorizó la carpeta en la ventana de Google. */
+export async function confirmFolder(
   creditorId: string,
   accountId: string,
   folderId: string,
@@ -182,7 +191,7 @@ export async function chooseAccountFolder(
   const account: SharedAccountRecord = await findOwnAccount(creditorId, accountId);
   const folder: DriveFolder | null = await findFolder(await getAccessToken(creditorId), folderId);
   if (!folder) throw new DriveError("INVALID_FOLDER");
-  await saveFolder(creditorId, account._id, folder);
+  await assignFolder(creditorId, account, folder);
 }
 
 export interface PickerSession {
@@ -192,18 +201,9 @@ export interface PickerSession {
   appId: string;
 }
 
-export function isPickerAvailable(): boolean {
-  return Boolean(getGoogleConfig() && getEnv().NEXT_PUBLIC_GOOGLE_PICKER_API_KEY);
-}
-
-/** Lo que Google Picker necesita en el navegador del acreedor. El token dura una hora. */
-export async function getPickerSession(creditorId: string): Promise<PickerSession> {
-  const { clientId }: GoogleConfig = requireGoogleConfig();
+/** Lo que la ventana de Google necesita en el navegador del acreedor. El token dura una hora. */
+function pickerSession(accessToken: string): PickerSession {
   const apiKey: string | undefined = getEnv().NEXT_PUBLIC_GOOGLE_PICKER_API_KEY;
   if (!apiKey) throw new DriveError("NOT_CONFIGURED");
-  return {
-    accessToken: await getAccessToken(creditorId),
-    apiKey,
-    appId: clientId.split("-")[0] ?? "",
-  };
+  return { accessToken, apiKey, appId: requireGoogleConfig().clientId.split("-")[0] ?? "" };
 }

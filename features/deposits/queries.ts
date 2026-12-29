@@ -234,7 +234,11 @@ export async function listDebtorAccounts(userId: string): Promise<DebtorAccount[
           "Acreedor",
         balance,
         overdue,
-        canAttach: drive !== undefined && canAttach(drive, account),
+        canAttach: drive !== undefined && 
+          canAttach(drive, {
+            hasFolder: Boolean(account.driveFolderId),
+            isMissing: account.driveFolderMissing ?? false,
+          }),
       },
     ];
   });

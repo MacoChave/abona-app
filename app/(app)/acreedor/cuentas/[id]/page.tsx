@@ -16,12 +16,7 @@ import { AccountDeposits } from "@/features/deposits/components/account-deposits
 import type { DepositTarget } from "@/features/deposits/components/deposit-form";
 import { listRecentDeposits, type DepositView } from "@/features/deposits/queries";
 import { AccountFolder } from "@/features/drive/components/account-folder";
-import {
-  canAttach,
-  getDriveConnection,
-  isPickerAvailable,
-  type DriveConnection,
-} from "@/features/drive/service";
+import { canAttach, getDriveConnection, type DriveConnection } from "@/features/drive/service";
 import { listDebtorOptions, type DebtorOption } from "@/features/users/service";
 import { requireRole, type CurrentUser } from "@/lib/auth/session";
 import { dateInPeriod, formatDate, toIsoDate } from "@/lib/dates";
@@ -73,7 +68,10 @@ export default async function AccountPage({
       id: participantId,
       label: name,
       balance,
-      canAttach: canAttach(drive, account),
+      canAttach: canAttach(drive, {
+        hasFolder: account.driveFolderUrl !== null,
+        isMissing: account.driveFolderMissing,
+      }),
     }));
 
   return (
@@ -103,19 +101,19 @@ export default async function AccountPage({
       ) : (
         <LoanSection account={account} available={available} today={toIsoDate(new Date())} />
       )}
-      <AccountDeposits
-        accountId={account.id}
-        deposits={deposits}
-        targets={account.status === "active" ? targets : []}
-        today={toIsoDate(new Date())}
-      />
       <AccountFolder
         accountId={account.id}
         isEditable={account.status === "active"}
         folderUrl={account.driveFolderUrl}
         isMissing={account.driveFolderMissing}
         status={drive.status}
-        hasPicker={isPickerAvailable()}
+        email={drive.email}
+      />
+      <AccountDeposits
+        accountId={account.id}
+        deposits={deposits}
+        targets={account.status === "active" ? targets : []}
+        today={toIsoDate(new Date())}
       />
     </>
   );

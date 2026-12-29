@@ -14,7 +14,7 @@ import {
 import { DepositError } from "@/features/deposits/errors";
 import { detectFileType, receiptFileName, referenceKey } from "@/features/deposits/rules";
 import type { DepositData, ReviewDepositData, VoidDepositData } from "@/features/deposits/schemas";
-import { ensureFolder, getAccessToken } from "@/features/drive/service";
+import { getAccessToken, requireFolder } from "@/features/drive/service";
 import { fromIsoDate } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { deleteFile, uploadFile } from "@/lib/drive/client";
@@ -137,7 +137,7 @@ export async function createDeposit({
   if (receipt) {
     accessToken = await getAccessToken(creditorId);
     const driveFileId: string = await uploadFile(accessToken, {
-      folderId: await ensureFolder(account, accessToken),
+      folderId: await requireFolder(account, accessToken),
       name: receiptFileName(
         data.paidAt,
         participant.displayName,

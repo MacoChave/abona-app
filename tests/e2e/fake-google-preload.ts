@@ -1,4 +1,6 @@
 // Se carga antes que el servidor de las pruebas, para que nada llegue a Google.
-import { installFakeGoogle } from "../helpers/fake-google.ts";
+import { installFakeGoogle, type FakeGoogle } from "../helpers/fake-google.ts";
 
-installFakeGoogle();
+const google: FakeGoogle = installFakeGoogle();
+google.grantsAfterMiss = true;
+google.addFolder({ id: "carpeta-de-la-cena", granted: false });
